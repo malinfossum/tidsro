@@ -67,6 +67,7 @@ The **Schedule** is its own tab next to Quick timers, and a compact strip below 
 - Each alarm row shows its time, cadence, label, and sound. Click **Edit** (pencil) to change it in a dialog; **Save** commits, **Cancel** discards.
 - **Delete** removes the alarm with a brief undo window. Click **Undo** in the bar at the bottom to restore it.
 - **Switch an alarm off** with the toggle on its row to keep it without it firing or warning (handy for pausing recurring alarms over a holiday), then switch it back on when you need it. Off alarms dim and drop to the bottom of the Schedule, and stay off across restarts.
+- **Skip** on a recurring alarm passes over its next time without switching it off. Each press skips one more, and **Undo skip** takes back the latest. The row shows how many are skipped and when the alarm rings next, until the skipped time has passed.
 - When an alarm fires, the same quiet bottom-right card appears, with **Snooze +5** (re-arms it 5 minutes later in the Schedule) and **Dismiss**.
 
 <p align="center">
