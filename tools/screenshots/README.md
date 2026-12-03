@@ -13,14 +13,17 @@ thing more thinly. This is a release-checklist item, and it was breached once al
 
 ## What it does
 
-It builds a throwaway copy of the app under `%TEMP%\tidsro-shoot` and patches two strings **in the
-copy only**: the single-instance mutex name, and the `%AppData%\Tidsro` path in `PersistenceService`
-and `LogService`. That copy reads a fixture schedule from its own scratch folder, so my installed
-Tidsro can stay running throughout and never has its data or its launch-at-startup registry value
-touched. Both are hashed before and after, and the run fails loudly if either moved.
+It builds a throwaway copy of the app under `%TEMP%\tidsro-shoot` and patches strings **in the
+copy only**: the single-instance mutex name, and the `%AppData%\Tidsro` path in `PersistenceService`,
+`LogService` and `CustomSoundStore`. That copy reads a fixture schedule from its own scratch folder,
+so my installed Tidsro can stay running throughout and never has its data or its launch-at-startup
+registry value touched. Both are hashed before and after, and the run fails loudly if either moved.
+The `CustomSoundStore` patch keeps the name of my own sound out of the Settings shot; the fixture
+puts a short tone in the copy's slot under a made-up name instead.
 
-Shoots `week.png`, `schedule.png` and `alarm-dialog.png`. `main-window.png` and `completion-card.png`
-are still hand-shot. They need a live countdown and a fired card, which this doesn't drive yet.
+Shoots `week.png`, `schedule.png`, `alarm-dialog.png` and `settings.png`. `main-window.png` and
+`completion-card.png` are still hand-shot. They need a live countdown and a fired card, which this
+doesn't drive yet.
 
 Needs Windows PowerShell for `UIAutomationClient`; started from pwsh 7 it re-launches itself there.
 

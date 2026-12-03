@@ -9,8 +9,9 @@
     Tidsro can stay running throughout: the throwaway copy has its own single-instance mutex and its
     own data path, so it never touches %AppData%\Tidsro or the launch-at-startup registry value.
 
-    Shoots week.png, schedule.png and alarm-dialog.png. main-window.png and completion-card.png are
-    still hand-shot - they need a live countdown and a fired card, which this doesn't drive yet.
+    Shoots week.png, schedule.png, alarm-dialog.png and settings.png. main-window.png and
+    completion-card.png are still hand-shot - they need a live countdown and a fired card, which
+    this doesn't drive yet.
 
 .PARAMETER OutDir
     Where to write the PNGs. Defaults to docs/screenshots.
@@ -198,10 +199,11 @@ $WeekPlan = @(
     @{ Hour = 17; Minute = 30; Days = 'MonTueWedThuFri'; Label = 'Wrap up';         Sound = 1; Warn = $false }
 )
 
-# The Schedule shot wants three rows in ascending clock order, and the first one is what the
-# Edit-alarm dialog opens on - hence the piano jingle and the warning toggle.
+# The Schedule shot wants three rows, and the 08:00 one is what the Edit-alarm dialog opens on -
+# hence the piano jingle, the warning toggle, the custom days and the end time: one alarm that
+# shows every field the dialog has.
 $SchedulePlan = @(
-    @{ Hour = 8;  Minute = 0;  Days = 'MonTueWedThuFri'; Label = 'Morning walk';    Sound = 4; Warn = $true  }
+    @{ Hour = 8;  Minute = 0;  Days = 'MonWedFri';       Label = 'Morning walk';    Sound = 4; Warn = $true;  End = 525 }
     @{ Hour = 10; Minute = 30; Days = 'Thu';             Label = 'Guitar practice'; Sound = 1; Warn = $false }
     @{ Hour = 11; Minute = 30; Days = 'MonTueWedThuFri'; Label = 'Lunch';           Sound = 1; Warn = $false }
 )
@@ -254,12 +256,13 @@ function Write-Fixture {
         Settings      = [ordered]@{
             SchemaVersion   = 1
             LaunchAtStartup = $false     # never let a scratch build claim HKCU\...\Run
-            DefaultSound    = 0
+            DefaultSound    = 1          # Soft chime; 0 is Silent, which reads oddly as a default
             SelectedTab     = $Tab
             WindowLeft      = 240.0
             WindowTop       = 90.0
             WindowWidth     = [double]$Width
             WindowHeight    = [double]$Height
+            CustomSoundName = $FixtureSoundName
         }
         Alarms          = @()
         RecurringAlarms = @($alarms)
@@ -267,6 +270,30 @@ function Write-Fixture {
     $dir = Join-Path $dataRoot 'Tidsro'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $data | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $dir 'data.json') -Encoding UTF8
+    Write-FixtureSound (Join-Path $dir 'sounds\custom.wav')
+}
+
+# The My sound slot holds a copy at a fixed name; the name shown is only a label in the settings.
+# The slot counts as filled when the file exists, so a short tone is enough to stand in for it.
+$FixtureSoundName = 'Doorbell.wav'
+
+function Write-FixtureSound {
+    param([string]$Path)
+    New-Item -ItemType Directory -Force -Path (Split-Path $Path) | Out-Null
+    $rate = 22050; $samples = [int]($rate * 0.3)
+    $ms = New-Object System.IO.MemoryStream
+    $w = New-Object System.IO.BinaryWriter($ms)
+    $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36 + $samples * 2))
+    $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt ')); $w.Write([int]16)
+    $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]$rate); $w.Write([int]($rate * 2))
+    $w.Write([int16]2); $w.Write([int16]16)
+    $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]($samples * 2))
+    for ($i = 0; $i -lt $samples; $i++) {
+        $w.Write([int16](6000 * [math]::Sin(2 * [math]::PI * 660 * $i / $rate)))
+    }
+    $w.Flush()
+    [IO.File]::WriteAllBytes($Path, $ms.ToArray())
+    $w.Dispose()
 }
 
 # ---------------------------------------------------------------------------- throwaway build
@@ -279,16 +306,22 @@ function Build-ShootCopy {
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
     $global:LASTEXITCODE = 0
 
-    # Two patches, in the copy only. Both are load-bearing: without the mutex rename the copy refuses
-    # to start beside an installed Tidsro, and without the path redirect it would read and WRITE my
-    # real schedule. Each replacement is asserted - a silent miss would point the copy at %AppData%.
+    # Patches in the copy only, and every one is load-bearing: without the mutex rename the copy
+    # refuses to start beside an installed Tidsro; without the path redirects it would read and WRITE
+    # my real schedule, and the Settings shot would show the name of my own sound. Each replacement is
+    # asserted - a silent miss would point the copy at %AppData%.
     Edit-File (Join-Path $shootSrc 'App.xaml.cs') `
         '"Tidsro.SingleInstance.v1"' '"Tidsro.SingleInstance.Shoot"'
-    foreach ($file in 'Services\PersistenceService.cs', 'Services\LogService.cs') {
-        $name = if ($file -match 'Log') { 'tidsro.log' } else { 'data.json' }
+    $redirects = @{
+        'Services\PersistenceService.cs' = '"data.json"'
+        'Services\LogService.cs'         = '"tidsro.log"'
+        'Services\CustomSoundStore.cs'   = '"sounds"'
+    }
+    foreach ($file in $redirects.Keys) {
+        $tail = $redirects[$file]
         Edit-File (Join-Path $shootSrc $file) `
-            "Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), `"Tidsro`", `"$name`");" `
-            "@`"$dataRoot`", `"Tidsro`", `"$name`");"
+            "Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), `"Tidsro`", $tail);" `
+            "@`"$dataRoot`", `"Tidsro`", $tail);"
     }
 
     dotnet build (Join-Path $shootSrc 'Tidsro.csproj') -c Release --nologo -v quiet | Out-Null
@@ -312,7 +345,8 @@ function Stop-Shoot {
     param([System.Diagnostics.Process]$Process)
     # Safe to kill: this copy owns its own data file, so nothing of mine is lost by skipping OnExit.
     Stop-Process -Id $Process.Id -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 500
+    # Wait for it to be gone: a copy launched while this one still holds the mutex just exits.
+    [void]$Process.WaitForExit(10000)
 }
 
 # ---------------------------------------------------------------------------- the shots
@@ -347,17 +381,27 @@ function Get-ScheduleAndDialogShots {
         Save-WindowImage -Handle $proc.MainWindowHandle -Out (Join-Path $OutDir 'schedule.png')
 
         Invoke-Element (Get-Element $root 'Edit alarm at 08:00' $CT::Button)
-        $dialog = $null
-        foreach ($i in 1..25) {
-            Start-Sleep -Milliseconds 200
-            $found = [ShootWin]::Visible($proc.Id, 'Edit alarm')
-            if ($found.Count -ge 1) { $dialog = $found[0]; break }
-        }
-        if (-not $dialog) { throw 'the Edit alarm dialog never opened' }
-        Start-Sleep -Milliseconds 400
+        $dialog = Wait-Window $proc 'Edit alarm'
         Save-WindowImage -Handle $dialog -Out (Join-Path $OutDir 'alarm-dialog.png')
         [void][ShootWin]::SendMessage($dialog, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)   # WM_CLOSE
+        Start-Sleep -Milliseconds 400
+
+        # Settings, with the fixture's sound in the My sound slot.
+        Invoke-Element (Get-Element $root 'Settings' $CT::Button)
+        $settings = Wait-Window $proc 'Settings'
+        Save-WindowImage -Handle $settings -Out (Join-Path $OutDir 'settings.png')
+        [void][ShootWin]::SendMessage($settings, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)  # WM_CLOSE discards
     } finally { Stop-Shoot $proc }
+}
+
+function Wait-Window {
+    param([System.Diagnostics.Process]$Process, [string]$Title)
+    foreach ($i in 1..25) {
+        Start-Sleep -Milliseconds 200
+        $found = [ShootWin]::Visible($Process.Id, $Title)
+        if ($found.Count -ge 1) { Start-Sleep -Milliseconds 400; return $found[0] }
+    }
+    throw "the $Title window never opened"
 }
 
 # ---------------------------------------------------------------------------- run
