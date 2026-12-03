@@ -2,6 +2,42 @@
 
 All notable changes to Tidsro are documented here. Dates are ISO 8601.
 
+## [2.7.0] - 2026-12-03
+
+### Added
+- **Skip the next time a recurring alarm rings**: a **Skip** button on a recurring alarm that is
+  on passes over its next occurrence. Each press skips one more, and **Undo skip** takes back the latest.
+  The row reads "Skipped, next Mon 07.12" until the skipped time has passed. An alarm that is
+  Off keeps its skips, and the Edit dialog warns you before a change would ring on a skipped day.
+- **My sound can be an .mp3**: the Settings button now reads **Choose file…** and takes an .mp3
+  as well as a .wav, up to 5 minutes long. Closing the card of a ringing alarm stops its sound,
+  and so does closing Settings during a preview.
+
+### Changed
+- The interface uses US spelling: **View font license**, and **Timer canceled** in the undo bar.
+
+### Fixed
+- **A .wav that would ring silently is refused**: a 24-bit or "extensible" .wav was accepted
+  and then rang with no sound. Settings now refuses it and says to export it again as a 16-bit
+  .wav or as an .mp3. An .mp3 renamed to .wav is now used as the .mp3 it is.
+- **Undo brings a countdown back as it was**: undoing a deleted countdown started a new one from
+  the time left, so a paused 10-minute timer came back as a running 6-minute one. It now comes
+  back with its full length, its elapsed time and its paused state.
+- **The window opens where you can reach it**: with monitors of different sizes or different
+  display scaling, the window could open in the gap below the smaller screen, or with its title
+  bar above the top of the screen. It now always opens with its title bar on a monitor, and a
+  window too tall for the screen is shrunk to fit. An imported window size is kept even when
+  its position is not.
+- **Quit always finishes**: when saving failed during Quit, the tray menu still took clicks
+  behind the warning. The tray now stays still once Quit has begun, and Tidsro closes after
+  the warning.
+- **No half-built window after a startup error**: launching Tidsro again while the startup
+  error box was open opened a half-built window beside it. Now only the error box shows.
+- **Long labels are shortened when you save them**: a label over the limit was shortened only
+  after a restart, and the cut could split an emoji in half. An emoji is now kept whole or
+  dropped whole.
+- **Editing an Off alarm leaves it Off**: saving an edit switched the alarm back on.
+
 ## [2.6.2] - 2026-11-19
 
 ### Fixed
@@ -195,6 +231,7 @@ Clock-time alarms — a "Your day" agenda with one-shot fire-at-HH:MM alarms, op
 ## [1.0.0] — 2026-06-16
 First release — countdown timers with presets or custom durations, pause/resume, reset, and per-timer sounds.
 
+[2.7.0]: https://github.com/malinfossum/tidsro/releases/tag/v2.7.0
 [2.6.2]: https://github.com/malinfossum/tidsro/releases/tag/v2.6.2
 [2.6.1]: https://github.com/malinfossum/tidsro/releases/tag/v2.6.1
 [2.6.0]: https://github.com/malinfossum/tidsro/releases/tag/v2.6.0
