@@ -58,7 +58,7 @@ Launching Tidsro opens its window. It remembers where you last placed it and how
 The **Schedule** is its own tab next to Quick timers, and a compact strip below the tab content shows whatever is counting down, whichever tab you're on. Type a time (`14:30`, or 24-hour shorthand like `9`, `930`, or `1430`), an optional label, choose a sound, set **Repeat** (Once, or a weekday set), and click **Add** (or press **Enter**). The alarm is saved immediately. Turn on **Warn me 5 minutes before** for a quiet heads-up ahead of the alarm.
 
 <p align="center">
-  <img src="docs/screenshots/schedule.png" alt="The Schedule tab: a form for adding an alarm (time, label, sound, repeat, and a pre-alarm warning toggle), three alarms below with gold on/off toggles (08:00 on weekdays, 10:30 on Thursday, 11:30 on weekdays), and a slim strip along the bottom showing a timer still counting down on the other tab (Running 05:00, Laundry done)." width="560"><br>
+  <img src="docs/screenshots/schedule.png" alt="The Schedule tab: a form for adding an alarm (time, label, sound, repeat, and a pre-alarm warning toggle), three alarms below (10:30 on Thursday, 08:00 to 08:45 on Monday, Wednesday and Friday, 11:30 on weekdays), each with a gold on/off toggle, its sound, and icon buttons to skip the next occurrence, edit and delete. The 11:30 alarm has its next occurrence skipped and says when it rings next. A slim strip along the bottom shows a timer still counting down on the other tab (Running 05:00, Laundry done)." width="560"><br>
   <em>The Schedule, and the strip along the bottom keeping a running timer in view.</em>
 </p>
 
@@ -71,8 +71,8 @@ The **Schedule** is its own tab next to Quick timers, and a compact strip below 
 - When an alarm fires, the same quiet bottom-right card appears, with **Snooze +5** (re-arms it 5 minutes later in the Schedule) and **Dismiss**.
 
 <p align="center">
-  <img src="docs/screenshots/alarm-dialog.png" alt="The Edit alarm dialog: an 08:00 alarm labeled Morning walk, with a sound picker on Piano jingle, repeat set to Weekdays, the 5-minute pre-alarm warning switched on with a gold toggle, and Save and Cancel buttons." width="344"><br>
-  <em>Editing an alarm: per-alarm sound, repeat, and the optional 5-minute warning.</em>
+  <img src="docs/screenshots/alarm-dialog.png" alt="The Edit alarm dialog: an 08:00 alarm labeled Morning walk that ends at 08:45, with a sound picker on Piano jingle, repeat set to Custom with Monday, Wednesday and Friday picked from a row of day buttons, the 5-minute pre-alarm warning switched on with a gold toggle, and Save and Cancel buttons." width="344"><br>
+  <em>Editing an alarm: an end time, per-alarm sound, custom repeat days, and the optional 5-minute warning.</em>
 </p>
 
 - Open **Settings** (bottom-left of the main window) to toggle launch-at-startup and choose a default sound. Changes apply when you click **Save**; **Cancel**, **Esc**, or closing the window discards them.
@@ -80,6 +80,11 @@ The **Schedule** is its own tab next to Quick timers, and a compact strip below 
   - It has to be a **.wav** or **.mp3** under 5 MB that Windows can play, and an .mp3 can be at most 5 minutes long. Tidsro reads the file itself rather than its name, so a file with the wrong extension is still used for what it is. Anything else is refused with a message rather than accepted and silent.
   - An .mp3 is turned into a .wav as it is copied in, with the MP3 decoder built into Windows. Every sound then plays the same way, and the copy is larger than the original file.
   - A backup carries the sound's **name**, not the audio. Restore one on another machine and the slot reads *No sound chosen* until you pick the file again; alarms set to it stay quiet in the meantime rather than falling back to a chime you did not choose.
+
+<p align="center">
+  <img src="docs/screenshots/settings.png" alt="The Settings window: launch at startup switched off, the default sound for new timers on Soft chime, the My sound section holding Doorbell.wav with Choose file, preview and Remove buttons, a Data section with Export data, Import data, Clear all alarms and Reset all settings, the typeface credit with a View font license button, and Save and Cancel at the bottom." width="344"><br>
+  <em>Settings: the default sound, your own sound, and your data.</em>
+</p>
 
 The **Week** tab lays your repeating alarms out as a timetable: a day-by-day agenda on a narrow window, becoming a grid once there is room for one; when a wider window would fit the grid, the agenda offers to widen it in one click. It lists only the times you have something on, so a free afternoon costs no space, and each row states its own time: an alarm at 12:15 says 12:15 rather than the half hour it falls in. Saturday and Sunday get columns only when something falls on them, or when today is one of them; otherwise the week stays five columns wide and says so beneath. Today is marked in both views. An alarm given an optional **end time** becomes a block, drawn down every half hour it covers rather than as a single point, so a two-hour lecture looks like one. Two blocks that overlap share the column side by side, an alarm falling inside a block keeps its own place beside it, and whichever block is happening now is marked. An end time changes nothing about when Tidsro chimes: it still sounds at the start only. The tab is read-only. Alarms are added and edited on the Schedule.
 
