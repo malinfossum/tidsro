@@ -5,9 +5,9 @@ All notable changes to Tidsro are documented here. Dates are ISO 8601.
 ## [2.7.0] - 2026-12-03
 
 ### Added
-- **Skip the next time a repeating alarm rings**: a **Skip** button on a repeating alarm passes
-  over its next occurrence. Each press skips one more, and **Undo skip** takes back the latest.
-  The row reads "Skipped, next Fri 02.01" until the skipped time has passed. An alarm that is
+- **Skip the next time a recurring alarm rings**: a **Skip** button on a recurring alarm that is
+  on passes over its next occurrence. Each press skips one more, and **Undo skip** takes back the latest.
+  The row reads "Skipped, next Mon 07.12" until the skipped time has passed. An alarm that is
   Off keeps its skips, and the Edit dialog warns you before a change would ring on a skipped day.
 - **My sound can be an .mp3**: the Settings button now reads **Choose file…** and takes an .mp3
   as well as a .wav, up to 5 minutes long. Closing the card of a ringing alarm stops its sound,
