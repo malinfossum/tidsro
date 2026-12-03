@@ -161,6 +161,23 @@ function Set-Text  { param($El, [string]$Value) $El.GetCurrentPattern([System.Wi
 function Invoke-Element { param($El) $El.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Select-Element { param($El) $El.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
 
+# A shot whose list still scrolls has rows cut off at the bottom. Fail with the height it would need
+# instead of saving it: the v2.7.0 row layout made the old 890 px window too short without any error.
+function Assert-NoScroll {
+    param($Root, [string]$Shot)
+    $scrollers = $Root.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+        (New-Object System.Windows.Automation.PropertyCondition($AE::IsScrollPatternAvailableProperty, $true)))
+    foreach ($s in $scrollers) {
+        if ($s.Current.IsOffscreen) { continue }
+        $sp = $s.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).Current
+        if ($sp.VerticallyScrollable) {
+            $viewport = $s.Current.BoundingRectangle.Height
+            $missing = [math]::Ceiling($viewport * (100 / $sp.VerticalViewSize - 1))
+            throw "$Shot would be clipped: its list scrolls ($([math]::Round($sp.VerticalViewSize))% visible, about $missing px short)"
+        }
+    }
+}
+
 # ---------------------------------------------------------------------------- fixture
 
 # A fictional demo week. Nothing here describes anyone's real routine, and it is chosen to exercise
@@ -313,7 +330,7 @@ function Get-WeekShot {
 }
 
 function Get-ScheduleAndDialogShots {
-    Write-Fixture -Plan $SchedulePlan -Tab 0 -Width 629 -Height 890
+    Write-Fixture -Plan $SchedulePlan -Tab 0 -Width 629 -Height 1030
     $proc, $root = Start-Shoot
     try {
         # A running countdown so the cross-tab strip has something to show.
@@ -323,6 +340,10 @@ function Get-ScheduleAndDialogShots {
         Start-Sleep -Milliseconds 400
         Select-Element (Get-Element $root 'Schedule' $CT::TabItem)
         Start-Sleep -Milliseconds 600
+        # Show Skip in use: the row then reads "Skipped, next <day>" and offers Undo skip.
+        Invoke-Element (Get-Element $root 'Skip the next alarm at 11:30' $CT::Button)
+        Start-Sleep -Milliseconds 600
+        Assert-NoScroll $root 'schedule.png'
         Save-WindowImage -Handle $proc.MainWindowHandle -Out (Join-Path $OutDir 'schedule.png')
 
         Invoke-Element (Get-Element $root 'Edit alarm at 08:00' $CT::Button)
