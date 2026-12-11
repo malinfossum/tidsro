@@ -98,6 +98,9 @@ public partial class MainViewModel : ObservableObject
     private DateTimeOffset? _earliestSkip;
     private DateTimeOffset _skipsCheckedAt;
 
+    // The day the rows were built on. "tomorrow" is relative to it, so the rows go stale at midnight.
+    private DateTime _agendaDay;
+
     // Null when nothing is skipped.
     private DateTimeOffset? EarliestSkip() => _scheduler.Alarms.Select(_scheduler.FirstSkipped).Min();
 
@@ -105,6 +108,7 @@ public partial class MainViewModel : ObservableObject
     private void SnapshotAgenda()
     {
         _skipsCheckedAt = _scheduler.Now;
+        _agendaDay = _skipsCheckedAt.Date;
         _agendaSignature = AgendaSignature();
         _earliestSkip = EarliestSkip();
     }
@@ -113,6 +117,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (!AgendaSignature().SetEquals(_agendaSignature)) return true;
         var now = _scheduler.Now;
+        if (now.Date != _agendaDay) return true;   // a new day: a "tomorrow" tag is now today's
         if (now >= _skipsCheckedAt && (_earliestSkip is null || now < _earliestSkip)) return false;
 
         // The clock left the window. Forward past the earliest skip, that skip is gone. Back past
@@ -635,7 +640,8 @@ public partial class MainViewModel : ObservableObject
         }
         else if (item.RecurringDays is { } days && item.EndsAt is { } next)
         {
-            _scheduler.ArmRecurringAlarm(next.Hour, next.Minute, days, item.Label, item.Sound, item.Id, next,
+            var start = item.StartMinute ?? next.Hour * 60 + next.Minute;
+            _scheduler.ArmRecurringAlarm(start / 60, start % 60, days, item.Label, item.Sound, item.Id, next,
                 item.WarnBefore, item.IsEnabled, item.EndMinute);
             RebuildAgenda();
             Announce("Alarm restored");
@@ -707,7 +713,7 @@ public partial class MainViewModel : ObservableObject
         // First: the clock is read before the rows, so a skip that passes mid-build is still the
         // stored earliest one and the next tick rebuilds. Taken after, a row could keep that skip.
         SnapshotAgenda();
-        var today = _scheduler.Now.Date;
+        var tomorrow = _agendaDay.AddDays(1);
 
         // Enabled alarms first, in fire-time order.
         var enabled = _scheduler.Alarms
@@ -728,7 +734,8 @@ public partial class MainViewModel : ObservableObject
         for (var i = 0; i < ordered.Count; i++)
         {
             var a = ordered[i];
-            var isTomorrow = a.EndsAt is { } e && e.Date != today;
+            // Exactly tomorrow: an alarm that is off can keep a date that has already passed.
+            var isTomorrow = a.EndsAt is { } e && e.Date == tomorrow;
             var isNext = i == 0 && a.IsEnabled;   // a disabled alarm is never "next"
             Alarms.Add(new AlarmItemViewModel(a, isTomorrow, isNext, _scheduler.SkippedCount(a)));
         }

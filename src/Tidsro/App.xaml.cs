@@ -310,10 +310,16 @@ public partial class App : Application
         for (var i = 0; i < _openPopups.Count; i++) PositionPopup(_openPopups[i], i);
     }
 
+    // What the Edit dialog opens on: the time the alarm is set to, so a Save on the spring
+    // daylight-saving night does not move it an hour.
+    private static string SetTimeText(TimerItem item) => item.StartMinute is { } m
+        ? $"{m / 60:D2}:{m % 60:D2}"
+        : item.EndsAt?.ToString("HH\\:mm") ?? "";
+
     private void ShowMainWindow()
     {
         Func<AlarmItemViewModel, EditAlarmWindow> editFactory = row => new EditAlarmWindow(
-            new EditAlarmViewModel(row.Item.Id, row.Item.EndsAt?.ToString("HH\\:mm") ?? "",
+            new EditAlarmViewModel(row.Item.Id, SetTimeText(row.Item),
                 row.Item.EndMinute is { } e ? $"{e / 60:D2}:{e % 60:D2}" : "",
                 row.Item.Label ?? "", row.Item.Sound, row.Item.RecurringDays ?? Weekdays.None, row.Item.WarnBefore,
                 _mainVm.SoundOptionsFor(row.Item.Sound), _mainVm.ApplyAlarmEdit, _sound, _mainVm.PreviewLostSkips));
@@ -484,11 +490,13 @@ public partial class App : Application
         Enabled = a.IsEnabled,
     };
 
-    private static RecurringAlarmRecord ToRecurringRecord(TimerItem a) => new()
+    // The hour and minute come from the time the alarm is set to, never from its next time: inside
+    // the spring daylight-saving gap that time reads an hour later once it is converted to local.
+    internal static RecurringAlarmRecord ToRecurringRecord(TimerItem a) => new()
     {
         Id = a.Id,
-        Hour = a.EndsAt?.Hour ?? 0,
-        Minute = a.EndsAt?.Minute ?? 0,
+        Hour = a.StartMinute / 60 ?? a.EndsAt?.Hour ?? 0,
+        Minute = a.StartMinute % 60 ?? a.EndsAt?.Minute ?? 0,
         Days = a.RecurringDays ?? Weekdays.None,
         Label = a.Label,
         Sound = a.Sound,

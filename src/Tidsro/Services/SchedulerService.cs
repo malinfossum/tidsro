@@ -54,19 +54,23 @@ public sealed class SchedulerService
     public bool WillRingAt(Guid id, DateTimeOffset fireAt) =>
         _alarms.Any(a => a.Id == id && a.IsEnabled && a.EndsAt == fireAt);
 
-    /// <summary>Turn an alarm on or off. Re-enabling a recurring alarm whose next occurrence has
-    /// already passed (e.g. switched off over the summer) rolls it forward to the next future one,
-    /// so it never fires the instant it comes back, and never emits a stale missed note.</summary>
+    /// <summary>Turn an alarm on or off. Re-enabling an alarm whose time has already passed (e.g.
+    /// switched off over the summer) moves it forward: a recurring alarm to its next occurrence, a
+    /// one-time alarm to the next time its clock time comes round, today or tomorrow. Either way it
+    /// never fires the instant it comes back, and a one-time alarm is never deleted as missed.</summary>
     public void SetEnabled(TimerItem alarm, bool enabled)
     {
         alarm.IsEnabled = enabled;
-        if (enabled
-            && alarm.TriggerType == TriggerType.Recurring
-            && alarm.RecurringDays is { } days
-            && alarm.EndsAt is { } end
-            && end <= _clock.Now)
+        if (!enabled || alarm.EndsAt is not { } end || end > _clock.Now) return;
+
+        if (alarm.TriggerType == TriggerType.Recurring && alarm.RecurringDays is { } days)
         {
-            SetNext(alarm, RecurrenceRules.NextOccurrence(_clock.Now, _clock.Zone, end.Hour, end.Minute, days));
+            var (hour, minute) = SetTime(alarm, end);
+            SetNext(alarm, RecurrenceRules.NextOccurrence(_clock.Now, _clock.Zone, hour, minute, days));
+        }
+        else if (alarm.TriggerType == TriggerType.ClockTime)
+        {
+            SetNext(alarm, ClockTimeRules.ComputeFireAt(_clock.Now, _clock.Zone, end.Hour, end.Minute));
         }
     }
 
@@ -90,7 +94,8 @@ public sealed class SchedulerService
     {
         if (SkippedCount(alarm) == 0 || alarm.EndsAt is not { } end || alarm.RecurringDays is not { } days)
             return false;
-        SetNext(alarm, RecurrenceRules.MostRecentOccurrence(end.AddSeconds(-1), _clock.Zone, end.Hour, end.Minute, days));
+        var (hour, minute) = SetTime(alarm, end);
+        SetNext(alarm, RecurrenceRules.MostRecentOccurrence(end.AddSeconds(-1), _clock.Zone, hour, minute, days));
         return true;
     }
 
@@ -133,11 +138,12 @@ public sealed class SchedulerService
         var last = skip.Max();
         var ringsOn = new List<DateOnly>();
         var occurrence = alarm.EndsAt;
+        var (hour, minute) = occurrence is { } first ? SetTime(alarm, first) : (0, 0);
         for (var i = 0; i <= 7 * (MaxSkips + 1) && occurrence is { } o && LocalDate(o) <= last; i++)
         {
             if (skip.Contains(LocalDate(o))) ringsOn.Add(LocalDate(o));
             occurrence = alarm.RecurringDays is { } days
-                ? RecurrenceRules.NextOccurrence(o, _clock.Zone, o.Hour, o.Minute, days)
+                ? RecurrenceRules.NextOccurrence(o, _clock.Zone, hour, minute, days)
                 : null;
         }
         return ringsOn;
@@ -159,6 +165,7 @@ public sealed class SchedulerService
             {
                 TriggerType = TriggerType.Recurring,
                 RecurringDays = days,
+                StartMinute = hour * 60 + minute,
                 EndsAt = RecurrenceRules.NextOccurrence(_clock.Now, _clock.Zone, hour, minute, days),
             };
         return ReapplySkips(draft, dates);
@@ -172,11 +179,12 @@ public sealed class SchedulerService
         if (alarm.TriggerType != TriggerType.Recurring || alarm.RecurringDays is not { } days
             || alarm.EndsAt is not { } end)
             return skipped;
-        var candidate = RecurrenceRules.NextOccurrence(_clock.Now, _clock.Zone, end.Hour, end.Minute, days);
+        var (hour, minute) = SetTime(alarm, end);
+        var candidate = RecurrenceRules.NextOccurrence(_clock.Now, _clock.Zone, hour, minute, days);
         while (candidate < end && skipped.Count < limit)
         {
             skipped.Add(candidate);
-            candidate = RecurrenceRules.NextOccurrence(candidate, _clock.Zone, end.Hour, end.Minute, days);
+            candidate = RecurrenceRules.NextOccurrence(candidate, _clock.Zone, hour, minute, days);
         }
         return skipped;
     }
@@ -187,12 +195,18 @@ public sealed class SchedulerService
         if (alarm.TriggerType != TriggerType.Recurring || alarm.RecurringDays is not { } days
             || alarm.EndsAt is not { } end)
             return false;
-        SetNext(alarm, RecurrenceRules.NextOccurrence(end, _clock.Zone, end.Hour, end.Minute, days));
+        var (hour, minute) = SetTime(alarm, end);
+        SetNext(alarm, RecurrenceRules.NextOccurrence(end, _clock.Zone, hour, minute, days));
         return true;
     }
 
     private DateOnly LocalDate(DateTimeOffset when) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(when, _clock.Zone).DateTime);
+
+    // The wall-clock time a recurring alarm is set to. An item built without StartMinute (only tests
+    // do that) falls back to the hour of its next time.
+    private static (int Hour, int Minute) SetTime(TimerItem alarm, DateTimeOffset end) =>
+        alarm.StartMinute is { } m ? (m / 60, m % 60) : (end.Hour, end.Minute);
 
     private void SetNext(TimerItem alarm, DateTimeOffset next)
     {
@@ -221,6 +235,7 @@ public sealed class SchedulerService
             WarnBefore = warnBefore,
             WarningSent = warnBefore && _clock.Now >= ends - WarningLead,
             IsEnabled = enabled,
+            StartMinute = hour * 60 + minute,
             EndMinute = endMinute,
         };
         // A saved next time more than MaxSkips occurrences out is no skip anyone made one press at a
@@ -306,8 +321,9 @@ public sealed class SchedulerService
 
             if (alarm.TriggerType == TriggerType.Recurring && alarm.RecurringDays is { } days)
             {
-                var prev = RecurrenceRules.MostRecentOccurrence(now, _clock.Zone, end.Hour, end.Minute, days);
-                alarm.EndsAt = RecurrenceRules.NextOccurrence(now, _clock.Zone, end.Hour, end.Minute, days);  // advance first: in-session dedup
+                var (hour, minute) = SetTime(alarm, end);
+                var prev = RecurrenceRules.MostRecentOccurrence(now, _clock.Zone, hour, minute, days);
+                alarm.EndsAt = RecurrenceRules.NextOccurrence(now, _clock.Zone, hour, minute, days);  // advance first: in-session dedup
                 alarm.WarningSent = false;         // re-arm the heads-up for the next occurrence
                 if (now - prev <= Grace)
                     Fired?.Invoke(this, OccurrenceSnapshot(alarm, prev));    // transient copy -> card can't mutate the live alarm

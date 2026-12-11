@@ -605,7 +605,7 @@ public static class TimetableLayout
             // sources, and Sanitized compares the end against Hour/Minute, not against EndsAt. An end
             // that does not sit after the start is drawn as an instant rather than reaching the
             // covered-slot walk as a negative span.
-            var start = next.Hour * 60 + next.Minute;
+            var start = a.StartMinute ?? next.Hour * 60 + next.Minute;
             var end = a.EndMinute is { } e && e > start && e <= DayMinutes ? e : (int?)null;
 
             usable.Add(new Placed(a.Id, a.Label, start, a.Sound, a.IsEnabled, days, end));
