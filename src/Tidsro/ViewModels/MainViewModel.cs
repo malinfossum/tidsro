@@ -657,9 +657,8 @@ public partial class MainViewModel : ObservableObject
             MarkNextRunning();
             Announce("Timer restored");
         }
-        else if (item.RecurringDays is { } days && item.EndsAt is { } next)
+        else if (item.RecurringDays is { } days && item.EndsAt is { } next && item.SetMinute is { } start)
         {
-            var start = item.StartMinute ?? next.Hour * 60 + next.Minute;
             _scheduler.ArmRecurringAlarm(start / 60, start % 60, days, item.Label, item.Sound, item.Id, next,
                 item.WarnBefore, item.IsEnabled, item.EndMinute);
             RebuildAgenda();
@@ -744,7 +743,7 @@ public partial class MainViewModel : ObservableObject
         // be stale (frozen while off), so the full timestamp would mis-sort it.
         var disabled = _scheduler.Alarms
             .Where(a => !a.IsEnabled)
-            .OrderBy(a => a.StartMinute ?? (int?)a.EndsAt?.TimeOfDay.TotalMinutes)
+            .OrderBy(a => a.SetMinute)
             .ThenBy(a => a.Label)
             .ThenBy(a => a.Id);
         var ordered = enabled.Concat(disabled).ToList();

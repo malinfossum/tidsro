@@ -492,8 +492,8 @@ public partial class App : Application
     internal static RecurringAlarmRecord ToRecurringRecord(TimerItem a) => new()
     {
         Id = a.Id,
-        Hour = a.StartMinute / 60 ?? a.EndsAt?.Hour ?? 0,
-        Minute = a.StartMinute % 60 ?? a.EndsAt?.Minute ?? 0,
+        Hour = (a.SetMinute ?? 0) / 60,
+        Minute = (a.SetMinute ?? 0) % 60,
         Days = a.RecurringDays ?? Weekdays.None,
         Label = a.Label,
         Sound = a.Sound,

@@ -30,9 +30,9 @@ public sealed class AlarmItemViewModel
     /// <summary>The time an alarm is set to, so the row, the Edit dialog and the Week tab agree. On the
     /// spring daylight-saving night an alarm's next time reads an hour later after a relaunch, for a
     /// one-time alarm and a recurring one alike.</summary>
-    public static string SetTimeText(TimerItem item) => item.StartMinute is { } m
+    public static string SetTimeText(TimerItem item) => item.SetMinute is { } m
         ? $"{m / 60:D2}:{m % 60:D2}"
-        : item.EndsAt is { } e ? e.ToString("HH\\:mm") : "--:--";
+        : "--:--";
 
     /// <summary>What the row prints: "09:00" for an instant, "09:00–10:30" for a timetable block, so
     /// the Schedule tab and the Week tab agree about what an alarm is. The command labels keep
@@ -49,7 +49,6 @@ public sealed class AlarmItemViewModel
     public string DisplayLabel => string.IsNullOrWhiteSpace(Item.Label) ? "No label" : Item.Label!;
     public bool HasSound => Item.Sound != SoundChoice.None;
     public string SoundText => HasSound ? "chime" : "silent";
-    public string TomorrowText => IsTomorrow ? "tomorrow" : "";
     public bool WarnBefore => Item.WarnBefore;
     public string WarnText => WarnBefore ? "5-min warning" : "";
     public bool IsEnabled => Item.IsEnabled;

@@ -67,12 +67,12 @@ public sealed class SchedulerService
 
         if (alarm.TriggerType == TriggerType.Recurring && alarm.RecurringDays is { } days)
         {
-            var (hour, minute) = SetTime(alarm, end);
+            var (hour, minute) = SetTime(alarm);
             SetNext(alarm, RecurrenceRules.NextOccurrence(_clock.Now, _clock.Zone, hour, minute, days));
         }
         else if (alarm.TriggerType == TriggerType.ClockTime)
         {
-            var (hour, minute) = SetTime(alarm, end);
+            var (hour, minute) = SetTime(alarm);
             SetNext(alarm, ClockTimeRules.ComputeFireAt(_clock.Now, _clock.Zone, hour, minute));
         }
     }
@@ -97,7 +97,7 @@ public sealed class SchedulerService
     {
         if (SkippedCount(alarm) == 0 || alarm.EndsAt is not { } end || alarm.RecurringDays is not { } days)
             return false;
-        var (hour, minute) = SetTime(alarm, end);
+        var (hour, minute) = SetTime(alarm);
         SetNext(alarm, RecurrenceRules.MostRecentOccurrence(end.AddSeconds(-1), _clock.Zone, hour, minute, days));
         return true;
     }
@@ -141,7 +141,7 @@ public sealed class SchedulerService
         var last = skip.Max();
         var ringsOn = new List<DateOnly>();
         var occurrence = alarm.EndsAt;
-        var (hour, minute) = occurrence is { } first ? SetTime(alarm, first) : (0, 0);
+        var (hour, minute) = SetTime(alarm);
         for (var i = 0; i <= 7 * (MaxSkips + 1) && occurrence is { } o && LocalDate(o) <= last; i++)
         {
             if (skip.Contains(LocalDate(o))) ringsOn.Add(LocalDate(o));
@@ -182,7 +182,7 @@ public sealed class SchedulerService
         if (alarm.TriggerType != TriggerType.Recurring || alarm.RecurringDays is not { } days
             || alarm.EndsAt is not { } end)
             return skipped;
-        var (hour, minute) = SetTime(alarm, end);
+        var (hour, minute) = SetTime(alarm);
         var candidate = RecurrenceRules.NextOccurrence(_clock.Now, _clock.Zone, hour, minute, days);
         while (candidate < end && skipped.Count < limit)
         {
@@ -198,7 +198,7 @@ public sealed class SchedulerService
         if (alarm.TriggerType != TriggerType.Recurring || alarm.RecurringDays is not { } days
             || alarm.EndsAt is not { } end)
             return false;
-        var (hour, minute) = SetTime(alarm, end);
+        var (hour, minute) = SetTime(alarm);
         SetNext(alarm, RecurrenceRules.NextOccurrence(end, _clock.Zone, hour, minute, days));
         return true;
     }
@@ -206,10 +206,10 @@ public sealed class SchedulerService
     private DateOnly LocalDate(DateTimeOffset when) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(when, _clock.Zone).DateTime);
 
-    // The wall-clock time an alarm is set to. An item without StartMinute (a +5, a one-time alarm
-    // from an older file, or a test) falls back to the hour of its next time.
-    private static (int Hour, int Minute) SetTime(TimerItem alarm, DateTimeOffset end) =>
-        alarm.StartMinute is { } m ? (m / 60, m % 60) : (end.Hour, end.Minute);
+    // The wall-clock time an alarm is set to. SetMinute is null only for an alarm with no next time,
+    // and no caller uses the result then.
+    private static (int Hour, int Minute) SetTime(TimerItem alarm) =>
+        alarm.SetMinute is { } m ? (m / 60, m % 60) : (0, 0);
 
     private void SetNext(TimerItem alarm, DateTimeOffset next)
     {
@@ -328,7 +328,7 @@ public sealed class SchedulerService
 
             if (alarm.TriggerType == TriggerType.Recurring && alarm.RecurringDays is { } days)
             {
-                var (hour, minute) = SetTime(alarm, end);
+                var (hour, minute) = SetTime(alarm);
                 var prev = RecurrenceRules.MostRecentOccurrence(now, _clock.Zone, hour, minute, days);
                 alarm.EndsAt = RecurrenceRules.NextOccurrence(now, _clock.Zone, hour, minute, days);  // advance first: in-session dedup
                 alarm.WarningSent = false;         // re-arm the heads-up for the next occurrence

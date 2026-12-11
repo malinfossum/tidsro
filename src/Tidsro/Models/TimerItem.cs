@@ -17,6 +17,10 @@ public sealed class TimerItem
     // time no longer matched its fire time (a time zone change or a hand edit).
     public int? StartMinute { get; set; }
 
+    // The set time every reader uses: StartMinute, or for an item without one the hour and minute
+    // of its next time. Null only when it has neither.
+    public int? SetMinute => StartMinute ?? (EndsAt is { } e ? e.Hour * 60 + e.Minute : null);
+
     // Timetable block (schema 5): minutes from midnight when this ends, or null for an instant.
     // Display only — the scheduler never reads it, and it is the Week tab that draws the difference.
     public int? EndMinute { get; set; }
