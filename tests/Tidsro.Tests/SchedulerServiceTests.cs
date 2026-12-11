@@ -643,4 +643,25 @@ public class SchedulerServiceTests
         Assert.Equal(1, fired);
         Assert.Equal(new DateTimeOffset(2026, 3, 30, 2, 30, 0, TimeSpan.FromHours(2)), restored.EndsAt);
     }
+
+    [Fact]
+    public void A_one_time_alarm_in_the_spring_gap_keeps_its_time_when_switched_on_after_a_relaunch()
+    {
+        var c = new FakeClock { Zone = Oslo, Now = new DateTimeOffset(2026, 3, 28, 22, 0, 0, TimeSpan.FromHours(1)) };
+        var s = new SchedulerService(c);
+        var fireAt = ClockTimeRules.ComputeFireAt(c.Now, Oslo, 2, 30);
+        var alarm = s.ArmClockAlarm(fireAt, "Night", SoundChoice.None, enabled: false, startMinute: 150);
+
+        // Save, then relaunch: the saved FireAt comes back as 03:30 summer time.
+        var saved = App.ToRecord(alarm);
+        Assert.Equal(150, saved.StartMinute);
+        var relaunched = new SchedulerService(c);
+        var restored = relaunched.ArmClockAlarm(TimeZoneInfo.ConvertTime(fireAt, Oslo), saved.Label, saved.Sound,
+            saved.Id, saved.WarnBefore, saved.Enabled, saved.StartMinute);
+
+        c.Now = new DateTimeOffset(2026, 3, 30, 12, 0, 0, TimeSpan.FromHours(2));
+        relaunched.SetEnabled(restored, true);
+
+        Assert.Equal(new DateTimeOffset(2026, 3, 31, 2, 30, 0, TimeSpan.FromHours(2)), restored.EndsAt);
+    }
 }

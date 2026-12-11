@@ -422,7 +422,8 @@ public partial class MainViewModel : ObservableObject
         if (days == Weekdays.None)
         {
             var fireAt = ClockTimeRules.ComputeFireAt(_scheduler.Now, _scheduler.Zone, hour, minute);
-            _scheduler.ArmClockAlarm(fireAt, label, AlarmSound, warnBefore: AlarmWarnBefore);
+            _scheduler.ArmClockAlarm(fireAt, label, AlarmSound, warnBefore: AlarmWarnBefore,
+                startMinute: hour * 60 + minute);
             Announce($"Alarm added for {fireAt:HH\\:mm}");
         }
         else
@@ -475,7 +476,8 @@ public partial class MainViewModel : ObservableObject
         if (days == Weekdays.None)
         {
             var fireAt = ClockTimeRules.ComputeFireAt(_scheduler.Now, _scheduler.Zone, hour, minute);
-            rearmed = _scheduler.ArmClockAlarm(fireAt, clean, sound, id, warnBefore: warnBefore, enabled: enabled);
+            rearmed = _scheduler.ArmClockAlarm(fireAt, clean, sound, id, warnBefore: warnBefore, enabled: enabled,
+                startMinute: hour * 60 + minute);
             announcement = $"Alarm updated for {fireAt:HH\\:mm}";
         }
         else
@@ -560,7 +562,8 @@ public partial class MainViewModel : ObservableObject
             // A residual bad record must never abort the import — the same posture as launch.
             try
             {
-                _scheduler.ArmClockAlarm(LocalToOffset(r.FireAt), r.Label, r.Sound, r.Id, r.WarnBefore, r.Enabled);
+                _scheduler.ArmClockAlarm(LocalToOffset(r.FireAt), r.Label, r.Sound, r.Id, r.WarnBefore, r.Enabled,
+                    r.StartMinute);
                 armed++;
             }
             catch { /* skip it and keep going */ }
@@ -664,7 +667,8 @@ public partial class MainViewModel : ObservableObject
         }
         else if (item.EndsAt is { } fireAt)
         {
-            _scheduler.ArmClockAlarm(fireAt, item.Label, item.Sound, item.Id, item.WarnBefore, item.IsEnabled);   // re-arm; next tick re-checks grace if past
+            _scheduler.ArmClockAlarm(fireAt, item.Label, item.Sound, item.Id, item.WarnBefore, item.IsEnabled,
+                item.StartMinute);   // re-arm; next tick re-checks grace if past
             RebuildAgenda();
             Announce("Alarm restored");
             // No persist needed: the record was never removed from disk.

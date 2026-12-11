@@ -10,9 +10,10 @@ public sealed class TimerItem
     // Recurring runtime (Slice 3): the weekday set this alarm repeats on. Null for countdowns and one-shots.
     public Weekdays? RecurringDays { get; set; }
 
-    // Recurring runtime: the wall-clock time the alarm is set to, in minutes from midnight. Read this,
-    // not EndsAt's hour. On the night clocks spring forward, 02:30 does not exist, and once EndsAt
-    // has been through local time (a save and a relaunch) it reads 03:30.
+    // Alarms: the wall-clock time the alarm is set to, in minutes from midnight. Read this, not
+    // EndsAt's hour. On the night clocks spring forward, 02:30 does not exist, and once EndsAt has
+    // been through local time (a save and a relaunch) it reads 03:30. Null for countdowns and for a
+    // one-time alarm with no set time (a +5, or one loaded from an older file).
     public int? StartMinute { get; set; }
 
     // Timetable block (schema 5): minutes from midnight when this ends, or null for an instant.

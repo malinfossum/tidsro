@@ -28,7 +28,8 @@ public sealed class SchedulerService
     public event EventHandler<TimerItem>? Warning;
 
     /// <summary>Arm a one-shot clock-time alarm. Pass <paramref name="id"/> to restore a persisted alarm's identity.</summary>
-    public TimerItem ArmClockAlarm(DateTimeOffset fireAt, string? label, SoundChoice sound, Guid? id = null, bool warnBefore = false, bool enabled = true)
+    public TimerItem ArmClockAlarm(DateTimeOffset fireAt, string? label, SoundChoice sound, Guid? id = null, bool warnBefore = false, bool enabled = true,
+        int? startMinute = null)
     {
         var item = new TimerItem
         {
@@ -41,6 +42,7 @@ public sealed class SchedulerService
             WarnBefore = warnBefore,
             WarningSent = warnBefore && _clock.Now >= fireAt - WarningLead,   // armed inside the window -> no insta-warn
             IsEnabled = enabled,
+            StartMinute = startMinute,
         };
         _alarms.Add(item);
         return item;
@@ -70,7 +72,8 @@ public sealed class SchedulerService
         }
         else if (alarm.TriggerType == TriggerType.ClockTime)
         {
-            SetNext(alarm, ClockTimeRules.ComputeFireAt(_clock.Now, _clock.Zone, end.Hour, end.Minute));
+            var (hour, minute) = SetTime(alarm, end);
+            SetNext(alarm, ClockTimeRules.ComputeFireAt(_clock.Now, _clock.Zone, hour, minute));
         }
     }
 
@@ -203,8 +206,8 @@ public sealed class SchedulerService
     private DateOnly LocalDate(DateTimeOffset when) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(when, _clock.Zone).DateTime);
 
-    // The wall-clock time a recurring alarm is set to. An item built without StartMinute (only tests
-    // do that) falls back to the hour of its next time.
+    // The wall-clock time an alarm is set to. An item without StartMinute (a +5, a one-time alarm
+    // from an older file, or a test) falls back to the hour of its next time.
     private static (int Hour, int Minute) SetTime(TimerItem alarm, DateTimeOffset end) =>
         alarm.StartMinute is { } m ? (m / 60, m % 60) : (end.Hour, end.Minute);
 

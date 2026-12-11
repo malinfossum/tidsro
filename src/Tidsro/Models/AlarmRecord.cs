@@ -9,4 +9,9 @@ public sealed class AlarmRecord
     public SoundChoice Sound { get; set; } = SoundChoice.None;
     public bool WarnBefore { get; set; }
     public bool Enabled { get; set; } = true;
+
+    /// <summary>Minutes from midnight the alarm is set to. FireAt alone loses it on the night clocks
+    /// spring forward, when 02:30 is saved as 03:30. Null in files from before it existed, which
+    /// use FireAt's own time.</summary>
+    public int? StartMinute { get; set; }
 }

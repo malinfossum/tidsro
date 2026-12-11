@@ -296,4 +296,21 @@ public class TidsroDataTests
         var settings = new AppSettings { DefaultSound = SoundChoice.Custom }.Sanitized();
         Assert.Equal(SoundChoice.Custom, settings.DefaultSound);
     }
+
+    [Fact]
+    public void Sanitized_keeps_a_set_time_that_matches_fire_at()
+    {
+        var a = Good(); a.StartMinute = 14 * 60;
+        Assert.Equal(14 * 60, Assert.Single(new TidsroData { Alarms = { a } }.Sanitized().Alarms).StartMinute);
+    }
+
+    [Theory]
+    [InlineData(10 * 60)]   // a hand edit that disagrees with FireAt: FireAt is what rings
+    [InlineData(-1)]
+    [InlineData(1440)]
+    public void Sanitized_drops_a_set_time_that_does_not_match_fire_at_but_keeps_the_alarm(int startMinute)
+    {
+        var a = Good(); a.StartMinute = startMinute;
+        Assert.Null(Assert.Single(new TidsroData { Alarms = { a } }.Sanitized().Alarms).StartMinute);
+    }
 }

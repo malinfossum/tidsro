@@ -3,7 +3,8 @@ namespace Tidsro.Models;
 /// <summary>Root persistence document: app settings plus the saved alarms. Current version is <see cref="CurrentSchema"/>.</summary>
 public sealed class TidsroData
 {
-    public const int CurrentSchema = 5;
+    // 6: a one-time alarm's StartMinute. Null in older files, so they load unchanged.
+    public const int CurrentSchema = 6;
     public const int MaxLabel = 200;
 
     public int SchemaVersion { get; set; } = CurrentSchema;
@@ -37,6 +38,7 @@ public sealed class TidsroData
                 Sound = a.Sound,
                 WarnBefore = a.WarnBefore,
                 Enabled = a.Enabled,
+                StartMinute = StartMinuteFor(a),
             });
         }
 
@@ -81,6 +83,17 @@ public sealed class TidsroData
             Alarms = alarms,
             RecurringAlarms = recurring,
         };
+    }
+
+    // A one-time alarm's set time is kept only when it names the same moment as FireAt on FireAt's
+    // day: the same time, or the spring-gap time FireAt was moved to. Anything else is a hand edit,
+    // and FireAt, which is what actually rings, wins.
+    private static int? StartMinuteFor(AlarmRecord a)
+    {
+        if (a.StartMinute is not { } m || m is < 0 or > 1439) return null;
+        var set = a.FireAt.Date.AddMinutes(m);
+        var zone = TimeZoneInfo.Local;
+        return set - zone.GetUtcOffset(set) == a.FireAt - zone.GetUtcOffset(a.FireAt) ? m : null;
     }
 
     // Values near DateTime.Min/MaxValue throw when converted to DateTimeOffset (the local offset

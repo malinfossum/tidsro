@@ -476,7 +476,7 @@ public partial class App : Application
     private const string FinalSaveFailedMessage =
         "Tidsro couldn't save your latest changes. They will be lost when Tidsro closes. See Tray ▸ Open log folder for details.";
 
-    private static AlarmRecord ToRecord(TimerItem a) => new()
+    internal static AlarmRecord ToRecord(TimerItem a) => new()
     {
         Id = a.Id,
         FireAt = a.EndsAt?.LocalDateTime ?? default,
@@ -484,6 +484,7 @@ public partial class App : Application
         Sound = a.Sound,
         WarnBefore = a.WarnBefore,
         Enabled = a.IsEnabled,
+        StartMinute = a.StartMinute,
     };
 
     // The hour and minute come from the time the alarm is set to, never from its next time: inside
@@ -508,7 +509,8 @@ public partial class App : Application
         {
             try
             {
-                _scheduler.ArmClockAlarm(LocalToOffset(r.FireAt), r.Label, r.Sound, r.Id, r.WarnBefore, r.Enabled);
+                _scheduler.ArmClockAlarm(LocalToOffset(r.FireAt), r.Label, r.Sound, r.Id, r.WarnBefore, r.Enabled,
+                    r.StartMinute);
             }
             catch { /* a residual bad record must never stop launch (spec §4) */ }
         }
