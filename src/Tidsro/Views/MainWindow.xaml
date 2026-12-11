@@ -1079,7 +1079,7 @@
             CornerRadius="{StaticResource RadiusMd}" Padding="16"
             AutomationProperties.LiveSetting="Polite">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="Undo" Command="{Binding UndoDeleteCommand}"
+        <Button x:Name="UndoDeleteButton" DockPanel.Dock="Right" Content="Undo" Command="{Binding UndoDeleteCommand}"
                 AutomationProperties.Name="Undo delete" Style="{StaticResource QuietAction}"/>
         <TextBlock Text="{Binding PendingDeleteLabel}" Foreground="{StaticResource TextMuted}"
                    VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>

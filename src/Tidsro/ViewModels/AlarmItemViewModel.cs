@@ -2,8 +2,9 @@ using Tidsro.Models;
 
 namespace Tidsro.ViewModels;
 
-/// <summary>The row control an action came from, so focus can return to it after the rebuild.</summary>
-public enum AlarmRowAction { Toggle, Skip, UndoSkip }
+/// <summary>The row control focus goes to after a rebuild. UndoDelete is the Undo button on the
+/// delete bar, for when no row is left; its AlarmId is empty.</summary>
+public enum AlarmRowAction { Toggle, Skip, UndoSkip, Edit, Delete, UndoDelete }
 
 public sealed record AlarmRowFocus(Guid AlarmId, AlarmRowAction Action);
 
