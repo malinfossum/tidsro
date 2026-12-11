@@ -32,6 +32,13 @@ public partial class MainWindow : Window
         vm.EditAlarmRequested += (_, row) => { var dlg = editAlarmFactory(row); dlg.Owner = this; dlg.ShowDialog(); };
         // After the rows are rebuilt and laid out, not before: the new containers must exist.
         vm.AlarmRowFocusRequested += (_, f) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusAlarmRow(f));
+        // A rebuild by the clock (midnight, a passed skip, a fired alarm) has no action to aim at, so
+        // note the focused row control while it still exists and come back to it in the new row.
+        vm.RowsRebuildingOnTick += (_, _) =>
+        {
+            if (FocusedRowControl() is { } f)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusAlarmRow(f));
+        };
 
         _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(9) };   // comfortable undo floor (spec §3.1)
         _undoTimer.Tick += (_, _) => { _undoTimer.Stop(); vm.CommitPendingDelete(); };
@@ -62,20 +69,42 @@ public partial class MainWindow : Window
     private void FocusAlarmRow(AlarmRowFocus focus)
     {
         if (!IsActive) return;   // the user has moved to another window; leave focus alone
+        if (focus.Action == AlarmRowAction.UndoDelete)
+        {
+            UndoDeleteButton.Focus();
+            return;
+        }
         var row = AlarmList.Items.OfType<AlarmItemViewModel>().FirstOrDefault(r => r.Item.Id == focus.AlarmId);
         if (row is null || AlarmList.ItemContainerGenerator.ContainerFromItem(row) is not DependencyObject container)
             return;
-        ICommand command = focus.Action switch
-        {
-            AlarmRowAction.Toggle => _vm.ToggleAlarmCommand,
-            AlarmRowAction.Skip => _vm.SkipAlarmCommand,
-            _ => _vm.UndoSkipAlarmCommand,
-        };
-        var target = FindCommandTarget(container, command);
+        var target = FindCommandTarget(container, CommandFor(focus.Action));
         if (target is null && focus.Action == AlarmRowAction.UndoSkip)
             target = FindCommandTarget(container, _vm.SkipAlarmCommand)
                 ?? FindCommandTarget(container, _vm.BeginEditAlarmCommand);
         target?.Focus();
+    }
+
+    private ICommand CommandFor(AlarmRowAction action) => action switch
+    {
+        AlarmRowAction.Toggle => _vm.ToggleAlarmCommand,
+        AlarmRowAction.Skip => _vm.SkipAlarmCommand,
+        AlarmRowAction.UndoSkip => _vm.UndoSkipAlarmCommand,
+        AlarmRowAction.Edit => _vm.BeginEditAlarmCommand,
+        _ => _vm.DeleteAlarmCommand,
+    };
+
+    // The row control that has keyboard focus, as an alarm and an action, or null when focus is
+    // outside the rows.
+    private AlarmRowFocus? FocusedRowControl()
+    {
+        if (Keyboard.FocusedElement is not ButtonBase { DataContext: AlarmItemViewModel row } button
+            || !AlarmList.IsKeyboardFocusWithin)
+            return null;
+        foreach (var action in (AlarmRowAction[])[AlarmRowAction.Toggle, AlarmRowAction.Skip,
+                     AlarmRowAction.UndoSkip, AlarmRowAction.Edit, AlarmRowAction.Delete])
+            if (ReferenceEquals(button.Command, CommandFor(action)))
+                return new AlarmRowFocus(row.Item.Id, action);
+        return null;
     }
 
     private static UIElement? FindCommandTarget(DependencyObject root, ICommand command)
