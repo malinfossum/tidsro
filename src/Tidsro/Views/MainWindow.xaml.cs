@@ -30,8 +30,7 @@ public partial class MainWindow : Window
 
         vm.Announcement += (_, message) => UiaNotifier.Announce(this, message);
         vm.EditAlarmRequested += (_, row) => { var dlg = editAlarmFactory(row); dlg.Owner = this; dlg.ShowDialog(); };
-        // After the rows are rebuilt and laid out, not before: the new containers must exist.
-        vm.AlarmRowFocusRequested += (_, f) => QueueRowFocus(f, -1);
+        vm.AlarmRowFocusRequested += (_, f) => QueueRowFocus(f);
         // A rebuild by the clock (midnight, a passed skip, a fired alarm) has no action to aim at, so
         // note the focused row control while it still exists and come back to it in the new row.
         vm.RowsRebuildingOnTick += (_, _) =>
@@ -39,18 +38,16 @@ public partial class MainWindow : Window
             if (FocusedRowControl() is { } f) QueueRowFocus(f.Focus, f.Index);
         };
         // A request made while the user was in another window or a dialog waits for them to come back.
-        // An owed landing goes after it, so it only acts if the row request focused nothing.
+        // It lands focus itself if it focuses nothing, so an owed landing only runs without one.
         Activated += (_, _) =>
         {
             if (_pendingRowFocus is { } p)
             {
                 _pendingRowFocus = null;
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-                {
-                    if (!FocusAlarmRow(p.Focus, p.FallbackIndex)) LandStrayFocus();
-                });
+                _landingOwed = false;
+                QueueRowFocus(p.Focus, p.FallbackIndex);
             }
-            if (_landingOwed) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, LandStrayFocus);
+            else if (_landingOwed) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, LandStrayFocus);
         };
 
         _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(9) };   // comfortable undo floor (spec §3.1)
@@ -124,7 +121,7 @@ public partial class MainWindow : Window
     // Row requests run after the rebuild has laid out the new rows. A request that focuses nothing
     // lands focus instead. The count lets the landing for a hidden undo bar step aside while a request
     // is still on its way, so focus doesn't stop on the first row first.
-    private void QueueRowFocus(AlarmRowFocus focus, int fallbackIndex)
+    private void QueueRowFocus(AlarmRowFocus focus, int fallbackIndex = -1)
     {
         _rowFocusQueued++;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
@@ -159,9 +156,8 @@ public partial class MainWindow : Window
         if (FocusManager.GetFocusedElement(this) is not ButtonBase { DataContext: AlarmItemViewModel row } button
             || !AlarmList.IsAncestorOf(button))
             return null;
-        foreach (var action in (AlarmRowAction[])[AlarmRowAction.Toggle, AlarmRowAction.Skip,
-                     AlarmRowAction.UndoSkip, AlarmRowAction.Edit, AlarmRowAction.Delete])
-            if (ReferenceEquals(button.Command, CommandFor(action)))
+        foreach (var action in Enum.GetValues<AlarmRowAction>())
+            if (action != AlarmRowAction.UndoDelete && ReferenceEquals(button.Command, CommandFor(action)))
                 return (new AlarmRowFocus(row.Item.Id, action), AlarmList.Items.IndexOf(row));
         return null;
     }

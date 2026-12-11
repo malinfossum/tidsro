@@ -512,7 +512,7 @@ public partial class MainViewModel : ObservableObject
         CommitPendingDelete();                 // only one outstanding undo at a time
 
         var item = row.Item;
-        var index = Alarms.Select(r => r.Item.Id).ToList().IndexOf(item.Id);   // by id: a row from an older build still counts
+        var index = Alarms.IndexOf(Alarms.FirstOrDefault(r => r.Item.Id == item.Id));   // by id: a row from an older build still counts
         _scheduler.RemoveAlarm(item);          // disarm at once: it can't fire during the undo window
         _pendingDelete = item;
         _pendingDeleteRemaining = null;        // this is an alarm (re-armed on undo, not a countdown)
