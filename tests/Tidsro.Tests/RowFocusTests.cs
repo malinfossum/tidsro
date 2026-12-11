@@ -67,6 +67,33 @@ public class RowFocusTests
     }
 
     [Fact]
+    public void Undo_delete_moves_focus_to_the_restored_row()
+    {
+        var vm = WithAlarmsAt("10:00");
+        var id = vm.Alarms[0].Item.Id;
+        vm.DeleteAlarmCommand.Execute(vm.Alarms[0]);
+        var asked = Record(vm);
+
+        vm.UndoDeleteCommand.Execute(null);
+
+        Assert.Equal([new AlarmRowFocus(id, AlarmRowAction.Edit)], asked);
+    }
+
+    [Fact]
+    public void Undo_of_a_canceled_countdown_asks_for_no_row()
+    {
+        var vm = New(out _, out _);
+        vm.StartPresetCommand.Execute(5);
+        vm.CancelTimerCommand.Execute(vm.Running[0]);
+        var asked = Record(vm);
+
+        vm.UndoDeleteCommand.Execute(null);
+
+        Assert.Empty(asked);
+        Assert.Single(vm.Running);
+    }
+
+    [Fact]
     public void Saving_an_edit_puts_focus_back_on_the_edited_rows_Edit()
     {
         var vm = WithAlarmsAt("10:00", "11:00");

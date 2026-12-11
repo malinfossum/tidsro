@@ -37,7 +37,14 @@ public partial class MainWindow : Window
         vm.RowsRebuildingOnTick += (_, _) =>
         {
             if (FocusedRowControl() is { } f)
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusAlarmRow(f));
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusAlarmRow(f.Focus, f.Index));
+        };
+        // A request made while the user was in another window or a dialog waits for them to come back.
+        Activated += (_, _) =>
+        {
+            if (_pendingRowFocus is not { } p) return;
+            _pendingRowFocus = null;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusAlarmRow(p.Focus, p.FallbackIndex));
         };
 
         _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(9) };   // comfortable undo floor (spec §3.1)
@@ -47,6 +54,7 @@ public partial class MainWindow : Window
             if (e.PropertyName != nameof(MainViewModel.PendingDeleteLabel)) return;
             _undoTimer.Stop();
             if (vm.HasPendingDelete) _undoTimer.Start();   // restart the window on each new delete
+            else Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RescueFocusFromUndoBar);
         };
 
         vm.PropertyChanged += (_, e) =>
@@ -66,19 +74,35 @@ public partial class MainWindow : Window
     // on a row that is Off, where Skip is hidden too, Edit. Not the on/off switch: one more Space
     // press, meant as another Undo skip, would switch the alarm on.
     // Mouse users see no ring: WPF draws focus visuals only after keyboard input.
-    private void FocusAlarmRow(AlarmRowFocus focus)
+    // A clock rebuild passes the row's old position: when its own alarm fired and the row is gone,
+    // focus goes to the row now in that place, or the last row, on Edit, as after a Delete.
+    private void FocusAlarmRow(AlarmRowFocus focus, int fallbackIndex = -1)
     {
-        if (!IsActive) return;   // the user has moved to another window; leave focus alone
+        // The user is in another window or a dialog: don't move focus now, aim at the row when they
+        // come back. WPF would otherwise restore focus to the destroyed button.
+        if (!IsActive)
+        {
+            _pendingRowFocus = (focus, fallbackIndex);
+            return;
+        }
+        _pendingRowFocus = null;
         if (focus.Action == AlarmRowAction.UndoDelete)
         {
             UndoDeleteButton.Focus();
             return;
         }
-        var row = AlarmList.Items.OfType<AlarmItemViewModel>().FirstOrDefault(r => r.Item.Id == focus.AlarmId);
+        var rows = AlarmList.Items.OfType<AlarmItemViewModel>().ToList();
+        var row = rows.FirstOrDefault(r => r.Item.Id == focus.AlarmId);
+        var action = focus.Action;
+        if (row is null && fallbackIndex >= 0 && rows.Count > 0)
+        {
+            row = rows[Math.Min(fallbackIndex, rows.Count - 1)];
+            action = AlarmRowAction.Edit;
+        }
         if (row is null || AlarmList.ItemContainerGenerator.ContainerFromItem(row) is not DependencyObject container)
             return;
-        var target = FindCommandTarget(container, CommandFor(focus.Action));
-        if (target is null && focus.Action == AlarmRowAction.UndoSkip)
+        var target = FindCommandTarget(container, CommandFor(action));
+        if (target is null && action == AlarmRowAction.UndoSkip)
             target = FindCommandTarget(container, _vm.SkipAlarmCommand)
                 ?? FindCommandTarget(container, _vm.BeginEditAlarmCommand);
         target?.Focus();
@@ -93,18 +117,38 @@ public partial class MainWindow : Window
         _ => _vm.DeleteAlarmCommand,
     };
 
-    // The row control that has keyboard focus, as an alarm and an action, or null when focus is
-    // outside the rows.
-    private AlarmRowFocus? FocusedRowControl()
+    // Where focus goes when the window is next active, set while it is not.
+    private (AlarmRowFocus Focus, int FallbackIndex)? _pendingRowFocus;
+
+    // The row control that has focus in this window, as an alarm, an action and the row's position,
+    // or null when focus is outside the rows. Logical focus, not keyboard focus: it is kept while the
+    // user is in another window or a dialog, which is when midnight usually comes.
+    private (AlarmRowFocus Focus, int Index)? FocusedRowControl()
     {
-        if (Keyboard.FocusedElement is not ButtonBase { DataContext: AlarmItemViewModel row } button
-            || !AlarmList.IsKeyboardFocusWithin)
+        if (FocusManager.GetFocusedElement(this) is not ButtonBase { DataContext: AlarmItemViewModel row } button
+            || !AlarmList.IsAncestorOf(button))
             return null;
         foreach (var action in (AlarmRowAction[])[AlarmRowAction.Toggle, AlarmRowAction.Skip,
                      AlarmRowAction.UndoSkip, AlarmRowAction.Edit, AlarmRowAction.Delete])
             if (ReferenceEquals(button.Command, CommandFor(action)))
-                return new AlarmRowFocus(row.Item.Id, action);
+                return (new AlarmRowFocus(row.Item.Id, action), AlarmList.Items.IndexOf(row));
         return null;
+    }
+
+    // The delete bar hides when the delete is committed (the undo window ran out, or another action
+    // settled it) or undone. If Undo had focus, it would be left on a hidden button: move it to the
+    // first row's Edit, or the tab header when no row is left. Undo itself then asks for the
+    // restored row, which runs after this.
+    private void RescueFocusFromUndoBar()
+    {
+        if (!IsActive || _vm.HasPendingDelete) return;
+        var focused = Keyboard.FocusedElement;
+        if (focused is not null && !ReferenceEquals(focused, this) && !ReferenceEquals(focused, UndoDeleteButton))
+            return;
+        if (AlarmList.Items.OfType<AlarmItemViewModel>().FirstOrDefault() is { } first)
+            FocusAlarmRow(new AlarmRowFocus(first.Item.Id, AlarmRowAction.Edit));
+        else
+            FocusSelectedTabHeader();
     }
 
     private static UIElement? FindCommandTarget(DependencyObject root, ICommand command)
@@ -210,6 +254,11 @@ public partial class MainWindow : Window
         var insidePanels = focused is Visual visual && Panels.IsAncestorOf(visual);
         var droppedToWindow = focused is null || ReferenceEquals(focused, this);
         if (!insidePanels && !droppedToWindow) return;
+        FocusSelectedTabHeader();
+    }
+
+    private void FocusSelectedTabHeader()
+    {
         // TabControl is Focusable with IsTabStop false: Focus() on it parks focus on the container
         // (UIA announces the tab strip, and the gold ring — set on ShellTabItem — never appears), so
         // focus the selected header itself, falling back to the control if it isn't generated yet.

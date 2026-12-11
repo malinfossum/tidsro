@@ -512,7 +512,7 @@ public partial class MainViewModel : ObservableObject
         CommitPendingDelete();                 // only one outstanding undo at a time
 
         var item = row.Item;
-        var index = Alarms.IndexOf(row);
+        var index = Alarms.Select(r => r.Item.Id).ToList().IndexOf(item.Id);   // by id: a row from an older build still counts
         _scheduler.RemoveAlarm(item);          // disarm at once: it can't fire during the undo window
         _pendingDelete = item;
         _pendingDeleteRemaining = null;        // this is an alarm (re-armed on undo, not a countdown)
@@ -695,6 +695,10 @@ public partial class MainViewModel : ObservableObject
         _pendingDeleteRemaining = null;
         PendingDeleteLabel = null;
         OnPropertyChanged(nameof(HasPendingDelete));
+        // Undo hides itself with the bar, so focus goes to the restored row. Last, so this request
+        // runs after the view's own rescue for the hidden bar.
+        if (Alarms.Any(r => r.Item.Id == item.Id))
+            AlarmRowFocusRequested?.Invoke(this, new AlarmRowFocus(item.Id, AlarmRowAction.Edit));
     }
 
     /// <summary>Finalize an outstanding delete: for alarms, it leaves disk now. Called on timeout, on quit, or before another action.</summary>
