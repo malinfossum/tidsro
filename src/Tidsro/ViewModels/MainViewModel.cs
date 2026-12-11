@@ -695,8 +695,8 @@ public partial class MainViewModel : ObservableObject
         _pendingDeleteRemaining = null;
         PendingDeleteLabel = null;
         OnPropertyChanged(nameof(HasPendingDelete));
-        // Undo hides itself with the bar, so focus goes to the restored row. Last, so this request
-        // runs after the view's own rescue for the hidden bar.
+        // Undo hides itself with the bar, so focus goes to the restored row. The view's landing for the
+        // hidden bar steps aside while this request is on its way.
         if (Alarms.Any(r => r.Item.Id == item.Id))
             AlarmRowFocusRequested?.Invoke(this, new AlarmRowFocus(item.Id, AlarmRowAction.Edit));
     }
