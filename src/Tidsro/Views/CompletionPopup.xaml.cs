@@ -16,6 +16,7 @@ public partial class CompletionPopup : Window
     private readonly PopupViewModel _vm;
     private IntPtr _previousForeground;
     private bool _suppressFocusRestore;
+    private bool _focusedForKeyboard;   // set by the hotkey or the tray item, cleared when the card loses activation
 
     public CompletionPopup(PopupViewModel vm)
     {
@@ -37,6 +38,7 @@ public partial class CompletionPopup : Window
         // card returns to its calm, non-focus-stealing behavior
         Deactivated += (_, _) =>
         {
+            _focusedForKeyboard = false;
             var h = new WindowInteropHelper(this).Handle;
             if (h != IntPtr.Zero)
                 SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
@@ -65,14 +67,17 @@ public partial class CompletionPopup : Window
                     new System.Windows.Media.Animation.DoubleAnimation(12, 0, dur)
                     { EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut } });
         };
-        // Hand focus back only when this card has it, which only the global hotkey gives it. A card
-        // that closes in the background (at its alarm's fire time, or by a mouse click, which never
-        // activates it) leaves focus where the user has put it since, not on the window that was in
-        // front when the card appeared, up to five minutes earlier (#83).
+        // Hand focus back only when the hotkey (or the tray item) gave this card focus and it still has
+        // it. A card that closes in the background (at its alarm's fire time, or by a mouse click, which
+        // never makes it the foreground window) leaves focus where the user has put it since, not on the
+        // window that was in front when the card appeared, up to five minutes earlier (#83). Being in
+        // front is not enough on its own: a UI Automation Invoke (a screen reader pressing Dismiss)
+        // makes the card the foreground window just before it closes.
         Closing += (_, _) =>
         {
             var h = new WindowInteropHelper(this).Handle;
-            if (h == IntPtr.Zero || NativeFocus.GetForegroundWindow() != h) _suppressFocusRestore = true;
+            if (!_focusedForKeyboard || h == IntPtr.Zero || NativeFocus.GetForegroundWindow() != h)
+                _suppressFocusRestore = true;
         };
         Closed += (_, _) => { if (!_suppressFocusRestore) NativeFocus.Restore(_previousForeground); };
     }
@@ -99,6 +104,7 @@ public partial class CompletionPopup : Window
         SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE);
         NativeFocus.SetForeground(h);
         Activate();   // now allowed (flag cleared) — ensures WPF activates the window
+        _focusedForKeyboard = true;   // after Activate: a Deactivated from an earlier activation must not clear it
         Actions.Opacity = 1;
         Keyboard.Focus(DismissX);   // Deactivated re-arms NOACTIVATE on blur
     }
