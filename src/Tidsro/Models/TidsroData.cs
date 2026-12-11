@@ -38,7 +38,7 @@ public sealed class TidsroData
                 Sound = a.Sound,
                 WarnBefore = a.WarnBefore,
                 Enabled = a.Enabled,
-                StartMinute = StartMinuteFor(a),
+                StartMinute = StartMinuteFor(a, TimeZoneInfo.Local),
             });
         }
 
@@ -88,11 +88,10 @@ public sealed class TidsroData
     // A one-time alarm's set time is kept only when it names the same moment as FireAt on FireAt's
     // day: the same time, or the spring-gap time FireAt was moved to. Anything else is a hand edit,
     // and FireAt, which is what actually rings, wins.
-    private static int? StartMinuteFor(AlarmRecord a)
+    internal static int? StartMinuteFor(AlarmRecord a, TimeZoneInfo zone)
     {
         if (a.StartMinute is not { } m || m is < 0 or > 1439) return null;
         var set = a.FireAt.Date.AddMinutes(m);
-        var zone = TimeZoneInfo.Local;
         return set - zone.GetUtcOffset(set) == a.FireAt - zone.GetUtcOffset(a.FireAt) ? m : null;
     }
 

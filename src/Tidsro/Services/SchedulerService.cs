@@ -244,8 +244,12 @@ public sealed class SchedulerService
         // A saved next time more than MaxSkips occurrences out is no skip anyone made one press at a
         // time (a hand-edited file, or a clock that once ran far ahead). Left alone, the alarm would
         // stay silent for months and its row would claim a hundred skips, so it falls back to the
-        // natural next occurrence.
-        if (SkippedOccurrences(item, MaxSkips + 1).Count > MaxSkips) SetNext(item, natural);
+        // natural next occurrence. So does a saved next time that is not an occurrence of this time on
+        // these days at all: the Windows time zone changed since the save, or the file came from
+        // another zone. The alarm keeps its clock time, and every walk above starts from it.
+        var offGrid = nextFireAt is { } saved
+            && RecurrenceRules.MostRecentOccurrence(saved, _clock.Zone, hour, minute, days) != saved;
+        if (offGrid || SkippedOccurrences(item, MaxSkips + 1).Count > MaxSkips) SetNext(item, natural);
         _alarms.Add(item);
         return item;
     }

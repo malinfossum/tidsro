@@ -25,11 +25,14 @@ public sealed class AlarmItemViewModel
         SkippedCount = skippedCount;
     }
 
-    // The time the alarm is set to, so the row, the Edit dialog and the Week tab agree. On the spring
-    // daylight-saving night a recurring alarm's next time reads an hour later after a relaunch.
-    public string TimeText => Item.StartMinute is { } m
+    public string TimeText => SetTimeText(Item);
+
+    /// <summary>The time an alarm is set to, so the row, the Edit dialog and the Week tab agree. On the
+    /// spring daylight-saving night an alarm's next time reads an hour later after a relaunch, for a
+    /// one-time alarm and a recurring one alike.</summary>
+    public static string SetTimeText(TimerItem item) => item.StartMinute is { } m
         ? $"{m / 60:D2}:{m % 60:D2}"
-        : Item.EndsAt is { } e ? e.ToString("HH\\:mm") : "--:--";
+        : item.EndsAt is { } e ? e.ToString("HH\\:mm") : "--:--";
 
     /// <summary>What the row prints: "09:00" for an instant, "09:00–10:30" for a timetable block, so
     /// the Schedule tab and the Week tab agree about what an alarm is. The command labels keep

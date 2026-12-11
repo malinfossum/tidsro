@@ -313,4 +313,16 @@ public class TidsroDataTests
         var a = Good(); a.StartMinute = startMinute;
         Assert.Null(Assert.Single(new TidsroData { Alarms = { a } }.Sanitized().Alarms).StartMinute);
     }
+
+    // Oslo springs forward at 02:00 on 29.03.2026: a 02:30 alarm is saved with FireAt 03:30.
+    [Theory]
+    [InlineData(150, 150)]   // 02:30, the time it was set to: kept
+    [InlineData(210, 210)]   // 03:30, the same moment: kept
+    [InlineData(120, null)]  // 02:00 is a different moment: dropped
+    public void A_set_time_in_the_spring_gap_is_kept_when_it_names_the_same_moment(int startMinute, int? expected)
+    {
+        var oslo = TimeZoneInfo.FindSystemTimeZoneById("Europe/Oslo");
+        var a = Good(); a.FireAt = new DateTime(2026, 3, 29, 3, 30, 0); a.StartMinute = startMinute;
+        Assert.Equal(expected, TidsroData.StartMinuteFor(a, oslo));
+    }
 }

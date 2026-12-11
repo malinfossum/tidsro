@@ -10,7 +10,7 @@ Decisions behind the design live in [`adr/`](adr/).
 |------|---------|-------------|---------|
 | **Timer** | Anything Tidsro counts toward: a countdown or an alarm. | In the README and on buttons ("Start timer"), often a countdown only. | `TimerItem` (all three trigger types) |
 | **Countdown** | A timer that runs a duration. It can be paused, resumed and reset. | Quick timer (the tab name) | `TriggerType.Countdown` |
-| **Alarm** | A timer that fires once at a clock time (HH:MM). | Clock-time alarm | `TriggerType.ClockTime`, `AlarmRecord` |
+| **Alarm** | A timer that fires once at a clock time (HH:MM). | Clock-time alarm, one-time alarm | `TriggerType.ClockTime`, `AlarmRecord` |
 | **Recurring alarm** | An alarm whose Repeat is Daily, Weekdays, Weekends or custom days. It moves forward to its next occurrence each time it fires. | | `TriggerType.Recurring`, `RecurringAlarmRecord`, `RepeatOption` |
 | **Repeat** | The choice that turns an alarm into a recurring one: Once, Daily, Weekdays, Weekends or Custom. | | `RepeatOption`, `Weekdays` |
 | **Fire** | The moment a timer reaches its time. An alarm missed by sleep or a relaunch still fires within a 5-minute grace, and expires quietly after it. | | `TimerState.Fired`, `SchedulerService.Fired` |

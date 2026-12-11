@@ -600,8 +600,8 @@ public partial class MainViewModel : ObservableObject
         _scheduler.SetEnabled(item, !item.IsEnabled);   // switched on after its time, it moves to its next one
         RebuildAgenda();
         AlarmsChanged?.Invoke(this, EventArgs.Empty);   // the on/off change is persisted
-        // A one-time alarm switched on after its time moves to tomorrow. Say so, since the toggle's
-        // name carries no day.
+        // A one-time alarm switched on after its time moves to its next one, which is tomorrow when
+        // its clock time has passed today. Say so, since the toggle's name carries no day.
         var when = item.IsEnabled && IsTomorrow(item, _agendaDay) ? " for tomorrow" : "";
         Announce($"Alarm at {row.TimeText} turned {(item.IsEnabled ? "on" : "off")}{when}");
         AlarmRowFocusRequested?.Invoke(this, new AlarmRowFocus(item.Id, AlarmRowAction.Toggle));
@@ -707,7 +707,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Record an alarm that expired beyond the grace (sleep or app-closed) as one quiet line.</summary>
     public void AddMissed(TimerItem item)
     {
-        var time = item.EndsAt is { } e ? e.ToString("HH\\:mm") : "";
+        var time = item.EndsAt is null ? "" : AlarmItemViewModel.SetTimeText(item);
         var label = string.IsNullOrWhiteSpace(item.Label) ? "Alarm" : item.Label!.Trim();
         var line = $"{label} · {time}";
         MissedNote = MissedNote is null
@@ -743,7 +743,7 @@ public partial class MainViewModel : ObservableObject
         // be stale (frozen while off), so the full timestamp would mis-sort it.
         var disabled = _scheduler.Alarms
             .Where(a => !a.IsEnabled)
-            .OrderBy(a => a.EndsAt?.TimeOfDay)
+            .OrderBy(a => a.StartMinute ?? (int?)a.EndsAt?.TimeOfDay.TotalMinutes)
             .ThenBy(a => a.Label)
             .ThenBy(a => a.Id);
         var ordered = enabled.Concat(disabled).ToList();
