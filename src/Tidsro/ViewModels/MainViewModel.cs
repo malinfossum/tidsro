@@ -126,8 +126,9 @@ public partial class MainViewModel : ObservableObject
         {
             // A new day changes a row only where a one-time alarm's "tomorrow" tag comes or goes.
             // Otherwise the rows, and keyboard focus, stay in place.
-            var before = _agendaDay;
-            if (_scheduler.Alarms.Any(a => IsTomorrow(a, before) != IsTomorrow(a, now.Date))) return true;
+            // A loop, not Any: a lambda capturing `now` would allocate a closure on every tick.
+            foreach (var a in _scheduler.Alarms)
+                if (IsTomorrow(a, _agendaDay) != IsTomorrow(a, now.Date)) return true;
             _agendaDay = now.Date;
         }
         if (now >= _skipsCheckedAt && (_earliestSkip is null || now < _earliestSkip)) return false;
