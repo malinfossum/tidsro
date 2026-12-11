@@ -311,6 +311,19 @@ public class PersistenceServiceTests : IDisposable
     [Fact]
     public void Sanitized_stamps_the_current_schema()
     {
-        Assert.Equal(5, new TidsroData { Settings = new AppSettings() }.Sanitized().SchemaVersion);
+        Assert.Equal(6, new TidsroData { Settings = new AppSettings() }.Sanitized().SchemaVersion);
+    }
+
+    [Fact]
+    public void Save_then_Load_round_trips_a_one_time_alarms_set_time()
+    {
+        var svc = new PersistenceService(_path);
+        svc.Save(new TidsroData
+        {
+            Settings = new AppSettings(),
+            Alarms = { new AlarmRecord { Id = Guid.NewGuid(), FireAt = new DateTime(2026, 6, 17, 14, 0, 0, DateTimeKind.Local), StartMinute = 14 * 60 } },
+        });
+
+        Assert.Equal(14 * 60, Assert.Single(svc.Load().Alarms).StartMinute);
     }
 }

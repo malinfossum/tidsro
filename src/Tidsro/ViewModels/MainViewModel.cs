@@ -98,6 +98,14 @@ public partial class MainViewModel : ObservableObject
     private DateTimeOffset? _earliestSkip;
     private DateTimeOffset _skipsCheckedAt;
 
+    // The day the rows were built on. "tomorrow" is relative to it, so the rows go stale at midnight.
+    private DateTime _agendaDay;
+
+    // Only a one-time alarm says "tomorrow": a recurring row shows its days instead. Exactly
+    // tomorrow, because an alarm that is off can keep a date that has already passed.
+    private static bool IsTomorrow(TimerItem alarm, DateTime today) =>
+        alarm.RecurringDays is null && alarm.EndsAt is { } e && e.Date == today.AddDays(1);
+
     // Null when nothing is skipped.
     private DateTimeOffset? EarliestSkip() => _scheduler.Alarms.Select(_scheduler.FirstSkipped).Min();
 
@@ -105,6 +113,7 @@ public partial class MainViewModel : ObservableObject
     private void SnapshotAgenda()
     {
         _skipsCheckedAt = _scheduler.Now;
+        _agendaDay = _skipsCheckedAt.Date;
         _agendaSignature = AgendaSignature();
         _earliestSkip = EarliestSkip();
     }
@@ -113,6 +122,15 @@ public partial class MainViewModel : ObservableObject
     {
         if (!AgendaSignature().SetEquals(_agendaSignature)) return true;
         var now = _scheduler.Now;
+        if (now.Date != _agendaDay)
+        {
+            // A new day changes a row only where a one-time alarm's "tomorrow" tag comes or goes.
+            // Otherwise the rows, and keyboard focus, stay in place.
+            // A loop, not Any: a lambda capturing `now` would allocate a closure on every tick.
+            foreach (var a in _scheduler.Alarms)
+                if (IsTomorrow(a, _agendaDay) != IsTomorrow(a, now.Date)) return true;
+            _agendaDay = now.Date;
+        }
         if (now >= _skipsCheckedAt && (_earliestSkip is null || now < _earliestSkip)) return false;
 
         // The clock left the window. Forward past the earliest skip, that skip is gone. Back past
@@ -405,7 +423,8 @@ public partial class MainViewModel : ObservableObject
         if (days == Weekdays.None)
         {
             var fireAt = ClockTimeRules.ComputeFireAt(_scheduler.Now, _scheduler.Zone, hour, minute);
-            _scheduler.ArmClockAlarm(fireAt, label, AlarmSound, warnBefore: AlarmWarnBefore);
+            _scheduler.ArmClockAlarm(fireAt, label, AlarmSound, warnBefore: AlarmWarnBefore,
+                startMinute: hour * 60 + minute);
             Announce($"Alarm added for {fireAt:HH\\:mm}");
         }
         else
@@ -458,7 +477,8 @@ public partial class MainViewModel : ObservableObject
         if (days == Weekdays.None)
         {
             var fireAt = ClockTimeRules.ComputeFireAt(_scheduler.Now, _scheduler.Zone, hour, minute);
-            rearmed = _scheduler.ArmClockAlarm(fireAt, clean, sound, id, warnBefore: warnBefore, enabled: enabled);
+            rearmed = _scheduler.ArmClockAlarm(fireAt, clean, sound, id, warnBefore: warnBefore, enabled: enabled,
+                startMinute: hour * 60 + minute);
             announcement = $"Alarm updated for {fireAt:HH\\:mm}";
         }
         else
@@ -543,7 +563,8 @@ public partial class MainViewModel : ObservableObject
             // A residual bad record must never abort the import — the same posture as launch.
             try
             {
-                _scheduler.ArmClockAlarm(LocalToOffset(r.FireAt), r.Label, r.Sound, r.Id, r.WarnBefore, r.Enabled);
+                _scheduler.ArmClockAlarm(LocalToOffset(r.FireAt), r.Label, r.Sound, r.Id, r.WarnBefore, r.Enabled,
+                    r.StartMinute);
                 armed++;
             }
             catch { /* skip it and keep going */ }
@@ -577,10 +598,13 @@ public partial class MainViewModel : ObservableObject
         if (row is null) return;
         CommitPendingDelete();                          // settle any outstanding undo first
         var item = row.Item;
-        _scheduler.SetEnabled(item, !item.IsEnabled);   // re-enable rolls a stale recurring alarm forward
+        _scheduler.SetEnabled(item, !item.IsEnabled);   // switched on after its time, it moves to its next one
         RebuildAgenda();
         AlarmsChanged?.Invoke(this, EventArgs.Empty);   // the on/off change is persisted
-        Announce($"Alarm at {row.TimeText} turned {(item.IsEnabled ? "on" : "off")}");
+        // A one-time alarm switched on after its time moves to its next one, which is tomorrow when
+        // its clock time has passed today. Say so, since the toggle's name carries no day.
+        var when = item.IsEnabled && IsTomorrow(item, _agendaDay) ? " for tomorrow" : "";
+        Announce($"Alarm at {row.TimeText} turned {(item.IsEnabled ? "on" : "off")}{when}");
         AlarmRowFocusRequested?.Invoke(this, new AlarmRowFocus(item.Id, AlarmRowAction.Toggle));
     }
 
@@ -633,9 +657,9 @@ public partial class MainViewModel : ObservableObject
             MarkNextRunning();
             Announce("Timer restored");
         }
-        else if (item.RecurringDays is { } days && item.EndsAt is { } next)
+        else if (item.RecurringDays is { } days && item.EndsAt is { } next && item.SetMinute is { } start)
         {
-            _scheduler.ArmRecurringAlarm(next.Hour, next.Minute, days, item.Label, item.Sound, item.Id, next,
+            _scheduler.ArmRecurringAlarm(start / 60, start % 60, days, item.Label, item.Sound, item.Id, next,
                 item.WarnBefore, item.IsEnabled, item.EndMinute);
             RebuildAgenda();
             Announce("Alarm restored");
@@ -643,7 +667,8 @@ public partial class MainViewModel : ObservableObject
         }
         else if (item.EndsAt is { } fireAt)
         {
-            _scheduler.ArmClockAlarm(fireAt, item.Label, item.Sound, item.Id, item.WarnBefore, item.IsEnabled);   // re-arm; next tick re-checks grace if past
+            _scheduler.ArmClockAlarm(fireAt, item.Label, item.Sound, item.Id, item.WarnBefore, item.IsEnabled,
+                item.StartMinute);   // re-arm; next tick re-checks grace if past
             RebuildAgenda();
             Announce("Alarm restored");
             // No persist needed: the record was never removed from disk.
@@ -682,7 +707,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Record an alarm that expired beyond the grace (sleep or app-closed) as one quiet line.</summary>
     public void AddMissed(TimerItem item)
     {
-        var time = item.EndsAt is { } e ? e.ToString("HH\\:mm") : "";
+        var time = item.EndsAt is null ? "" : AlarmItemViewModel.SetTimeText(item);
         var label = string.IsNullOrWhiteSpace(item.Label) ? "Alarm" : item.Label!.Trim();
         var line = $"{label} · {time}";
         MissedNote = MissedNote is null
@@ -707,7 +732,6 @@ public partial class MainViewModel : ObservableObject
         // First: the clock is read before the rows, so a skip that passes mid-build is still the
         // stored earliest one and the next tick rebuilds. Taken after, a row could keep that skip.
         SnapshotAgenda();
-        var today = _scheduler.Now.Date;
 
         // Enabled alarms first, in fire-time order.
         var enabled = _scheduler.Alarms
@@ -719,7 +743,7 @@ public partial class MainViewModel : ObservableObject
         // be stale (frozen while off), so the full timestamp would mis-sort it.
         var disabled = _scheduler.Alarms
             .Where(a => !a.IsEnabled)
-            .OrderBy(a => a.EndsAt?.TimeOfDay)
+            .OrderBy(a => a.SetMinute)
             .ThenBy(a => a.Label)
             .ThenBy(a => a.Id);
         var ordered = enabled.Concat(disabled).ToList();
@@ -728,7 +752,7 @@ public partial class MainViewModel : ObservableObject
         for (var i = 0; i < ordered.Count; i++)
         {
             var a = ordered[i];
-            var isTomorrow = a.EndsAt is { } e && e.Date != today;
+            var isTomorrow = IsTomorrow(a, _agendaDay);
             var isNext = i == 0 && a.IsEnabled;   // a disabled alarm is never "next"
             Alarms.Add(new AlarmItemViewModel(a, isTomorrow, isNext, _scheduler.SkippedCount(a)));
         }

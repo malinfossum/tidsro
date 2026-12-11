@@ -1817,4 +1817,89 @@ public class MainViewModelTests
         Assert.Equal("Pick at least one day.", vm.AlarmError);
         Assert.Empty(sched.Alarms);
     }
+
+    // #82: "tomorrow" is relative to the day the rows were built on, so midnight rebuilds them.
+    [Fact]
+    public void The_tomorrow_tag_goes_at_midnight()
+    {
+        var vm = New(out var clock, out var sched);
+        clock.Now = new DateTimeOffset(2026, 1, 1, 23, 0, 0, TimeSpan.Zero);
+        vm.AlarmTimeInput = "08:00"; vm.AddAlarmCommand.Execute(null);
+        Assert.True(Assert.Single(vm.Alarms).IsTomorrow);
+
+        clock.Now = new DateTimeOffset(2026, 1, 2, 0, 0, 1, TimeSpan.Zero);
+        sched.Tick();
+        vm.RefreshAll();
+
+        var row = Assert.Single(vm.Alarms);
+        Assert.False(row.IsTomorrow);
+        Assert.DoesNotContain("tomorrow", row.AccessibleName);
+    }
+
+    [Fact]
+    public void The_agenda_is_not_rebuilt_again_later_the_same_day()
+    {
+        var vm = New(out var clock, out var sched);
+        vm.AlarmTimeInput = "10:00"; vm.AddAlarmCommand.Execute(null);
+        var row = Assert.Single(vm.Alarms);
+
+        clock.Now = new DateTimeOffset(2026, 1, 1, 9, 30, 0, TimeSpan.Zero);
+        sched.Tick();
+        vm.RefreshAll();
+
+        Assert.Same(row, Assert.Single(vm.Alarms));   // same row object: focus stays where it was
+    }
+
+    // #80: an Off one-time alarm keeps its old date, and a past date is not tomorrow.
+    [Fact]
+    public void An_off_one_time_alarm_from_a_past_day_does_not_say_tomorrow()
+    {
+        var vm = New(out var clock, out var sched);   // Thu 01.01 09:00
+        vm.AlarmTimeInput = "10:00"; vm.AddAlarmCommand.Execute(null);
+        vm.ToggleAlarmCommand.Execute(vm.Alarms[0]);   // off
+
+        clock.Now = new DateTimeOffset(2026, 1, 3, 9, 0, 0, TimeSpan.Zero);
+        vm.AlarmTimeInput = "12:00"; vm.AddAlarmCommand.Execute(null);   // rebuilds the rows on the new day
+
+        var row = vm.Alarms.Single(r => !r.Item.IsEnabled);
+        Assert.False(row.IsTomorrow);
+        Assert.Equal("", row.CadenceText);
+    }
+
+    // #79: switched back on after its time, a one-time alarm comes back instead of being deleted.
+    [Fact]
+    public void A_one_time_alarm_switched_on_after_its_time_comes_back_tomorrow()
+    {
+        var vm = New(out var clock, out var sched);   // Thu 01.01 09:00
+        vm.AlarmTimeInput = "10:00"; vm.AddAlarmCommand.Execute(null);
+        vm.ToggleAlarmCommand.Execute(vm.Alarms[0]);   // off
+
+        clock.Now = new DateTimeOffset(2026, 1, 3, 11, 0, 0, TimeSpan.Zero);
+        string? announced = null; vm.Announcement += (_, m) => announced = m;
+        vm.ToggleAlarmCommand.Execute(vm.Alarms[0]);   // on again, an hour after 10:00
+        sched.Tick();
+        vm.RefreshAll();
+
+        var row = Assert.Single(vm.Alarms);
+        Assert.True(row.Item.IsEnabled);
+        Assert.Equal(new DateTimeOffset(2026, 1, 4, 10, 0, 0, TimeSpan.Zero), row.Item.EndsAt);
+        Assert.True(row.IsTomorrow);
+        Assert.Null(vm.MissedNote);
+        Assert.Equal("Alarm at 10:00 turned on for tomorrow", announced);
+    }
+
+    [Fact]
+    public void Midnight_keeps_the_rows_when_no_tomorrow_tag_changes()
+    {
+        var vm = New(out var clock, out var sched);
+        clock.Now = new DateTimeOffset(2026, 1, 1, 23, 0, 0, TimeSpan.Zero);
+        vm.AlarmTimeInput = "08:00"; vm.AlarmRepeat = RepeatOption.Daily; vm.AddAlarmCommand.Execute(null);
+        var row = Assert.Single(vm.Alarms);
+
+        clock.Now = new DateTimeOffset(2026, 1, 2, 0, 0, 1, TimeSpan.Zero);
+        sched.Tick();
+        vm.RefreshAll();
+
+        Assert.Same(row, Assert.Single(vm.Alarms));   // a recurring row has no tag, so focus stays put
+    }
 }
