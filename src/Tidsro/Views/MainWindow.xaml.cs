@@ -31,20 +31,23 @@ public partial class MainWindow : Window
         vm.Announcement += (_, message) => UiaNotifier.Announce(this, message);
         vm.EditAlarmRequested += (_, row) => { var dlg = editAlarmFactory(row); dlg.Owner = this; dlg.ShowDialog(); };
         // After the rows are rebuilt and laid out, not before: the new containers must exist.
-        vm.AlarmRowFocusRequested += (_, f) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusAlarmRow(f));
+        vm.AlarmRowFocusRequested += (_, f) => QueueRowFocus(f, -1);
         // A rebuild by the clock (midnight, a passed skip, a fired alarm) has no action to aim at, so
         // note the focused row control while it still exists and come back to it in the new row.
         vm.RowsRebuildingOnTick += (_, _) =>
         {
-            if (FocusedRowControl() is { } f)
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusAlarmRow(f.Focus, f.Index));
+            if (FocusedRowControl() is { } f) QueueRowFocus(f.Focus, f.Index);
         };
         // A request made while the user was in another window or a dialog waits for them to come back.
+        // The undo-bar rescue goes after it, so it only acts if the row request focused nothing.
         Activated += (_, _) =>
         {
-            if (_pendingRowFocus is not { } p) return;
-            _pendingRowFocus = null;
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusAlarmRow(p.Focus, p.FallbackIndex));
+            if (_pendingRowFocus is { } p)
+            {
+                _pendingRowFocus = null;
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusAlarmRow(p.Focus, p.FallbackIndex));
+            }
+            if (_undoBarRescueOwed) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RescueFocusFromUndoBar);
         };
 
         _undoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(9) };   // comfortable undo floor (spec §3.1)
@@ -76,20 +79,23 @@ public partial class MainWindow : Window
     // Mouse users see no ring: WPF draws focus visuals only after keyboard input.
     // A clock rebuild passes the row's old position: when its own alarm fired and the row is gone,
     // focus goes to the row now in that place, or the last row, on Edit, as after a Delete.
-    private void FocusAlarmRow(AlarmRowFocus focus, int fallbackIndex = -1)
+    // Returns false when nothing took focus: the row is gone, or its tab is hidden.
+    private bool FocusAlarmRow(AlarmRowFocus focus, int fallbackIndex = -1)
     {
         // The user is in another window or a dialog: don't move focus now, aim at the row when they
         // come back. WPF would otherwise restore focus to the destroyed button.
         if (!IsActive)
         {
             _pendingRowFocus = (focus, fallbackIndex);
-            return;
+            return true;
         }
         _pendingRowFocus = null;
         if (focus.Action == AlarmRowAction.UndoDelete)
         {
-            UndoDeleteButton.Focus();
-            return;
+            // A request saved while the user was away can outlive the bar: the delete was committed since.
+            if (_vm.HasPendingDelete) return UndoDeleteButton.Focus();
+            RescueFocusFromUndoBar();
+            return true;
         }
         var rows = AlarmList.Items.OfType<AlarmItemViewModel>().ToList();
         var row = rows.FirstOrDefault(r => r.Item.Id == focus.AlarmId);
@@ -100,12 +106,24 @@ public partial class MainWindow : Window
             action = AlarmRowAction.Edit;
         }
         if (row is null || AlarmList.ItemContainerGenerator.ContainerFromItem(row) is not DependencyObject container)
-            return;
+            return false;
         var target = FindCommandTarget(container, CommandFor(action));
         if (target is null && action == AlarmRowAction.UndoSkip)
             target = FindCommandTarget(container, _vm.SkipAlarmCommand)
                 ?? FindCommandTarget(container, _vm.BeginEditAlarmCommand);
-        target?.Focus();
+        return target?.Focus() == true;
+    }
+
+    // Row requests run after the rebuild has laid out the new rows. The count lets the undo-bar rescue
+    // step aside while one is still on its way, so focus doesn't stop on the first row first.
+    private void QueueRowFocus(AlarmRowFocus focus, int fallbackIndex)
+    {
+        _rowFocusQueued++;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            _rowFocusQueued--;
+            FocusAlarmRow(focus, fallbackIndex);
+        });
     }
 
     private ICommand CommandFor(AlarmRowAction action) => action switch
@@ -114,11 +132,16 @@ public partial class MainWindow : Window
         AlarmRowAction.Skip => _vm.SkipAlarmCommand,
         AlarmRowAction.UndoSkip => _vm.UndoSkipAlarmCommand,
         AlarmRowAction.Edit => _vm.BeginEditAlarmCommand,
-        _ => _vm.DeleteAlarmCommand,
+        AlarmRowAction.Delete => _vm.DeleteAlarmCommand,
+        // Undo delete is not a row control. Fail loudly rather than land on a row's Delete button.
+        _ => throw new ArgumentOutOfRangeException(nameof(action), action, null),
     };
 
     // Where focus goes when the window is next active, set while it is not.
     private (AlarmRowFocus Focus, int FallbackIndex)? _pendingRowFocus;
+    private int _rowFocusQueued;
+    // Undo had focus when the bar hid while the user was in another window: rescue it on return.
+    private bool _undoBarRescueOwed;
 
     // The row control that has focus in this window, as an alarm, an action and the row's position,
     // or null when focus is outside the rows. Logical focus, not keyboard focus: it is kept while the
@@ -137,17 +160,24 @@ public partial class MainWindow : Window
 
     // The delete bar hides when the delete is committed (the undo window ran out, or another action
     // settled it) or undone. If Undo had focus, it would be left on a hidden button: move it to the
-    // first row's Edit, or the tab header when no row is left. Undo itself then asks for the
-    // restored row, which runs after this.
+    // first row's Edit, or the tab header when no row is left or the rows are on a hidden tab (the
+    // bar is shared, so a canceled countdown's Undo hides it too). A row request already on its way,
+    // such as Undo's own for the restored row, wins.
     private void RescueFocusFromUndoBar()
     {
-        if (!IsActive || _vm.HasPendingDelete) return;
+        if (_vm.HasPendingDelete || _rowFocusQueued > 0) return;
+        // In another window: WPF puts focus back on the hidden Undo when the user returns, so act then.
+        if (!IsActive)
+        {
+            _undoBarRescueOwed = true;
+            return;
+        }
+        _undoBarRescueOwed = false;
         var focused = Keyboard.FocusedElement;
         if (focused is not null && !ReferenceEquals(focused, this) && !ReferenceEquals(focused, UndoDeleteButton))
             return;
-        if (AlarmList.Items.OfType<AlarmItemViewModel>().FirstOrDefault() is { } first)
-            FocusAlarmRow(new AlarmRowFocus(first.Item.Id, AlarmRowAction.Edit));
-        else
+        if (AlarmList.Items.OfType<AlarmItemViewModel>().FirstOrDefault() is not { } first
+            || !FocusAlarmRow(new AlarmRowFocus(first.Item.Id, AlarmRowAction.Edit)))
             FocusSelectedTabHeader();
     }
 

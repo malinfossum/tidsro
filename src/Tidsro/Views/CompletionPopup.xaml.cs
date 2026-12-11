@@ -104,7 +104,12 @@ public partial class CompletionPopup : Window
         SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE);
         NativeFocus.SetForeground(h);
         Activate();   // now allowed (flag cleared) — ensures WPF activates the window
-        _focusedForKeyboard = true;   // after Activate: a Deactivated from an earlier activation must not clear it
+        // After Activate, so a Deactivated from an earlier activation can't clear it. Windows may refuse
+        // the foreground (another app holds the lock): then no Deactivated will come to re-arm the flag,
+        // so re-arm it here and leave the card calm.
+        _focusedForKeyboard = NativeFocus.GetForegroundWindow() == h;
+        if (!_focusedForKeyboard)
+            SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
         Actions.Opacity = 1;
         Keyboard.Focus(DismissX);   // Deactivated re-arms NOACTIVATE on blur
     }
