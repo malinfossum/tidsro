@@ -157,6 +157,10 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Raised after a row action rebuilt the agenda, which destroyed the focused control.
     /// The view puts focus back on the same control in the same alarm's new row.</summary>
     public event EventHandler<AlarmRowFocus>? AlarmRowFocusRequested;
+    /// <summary>Raised just before a clock tick rebuilds the rows (midnight, a passed skip, a fired
+    /// alarm), while the old rows still exist. The view notes the focused row control here and puts
+    /// focus back on it after. Row actions ask for their own target instead.</summary>
+    public event EventHandler? RowsRebuildingOnTick;
     /// <summary>Raised before a bulk wipe so the View can close open completion cards — their Snooze
     /// would otherwise re-arm an alarm into the schedule we are emptying.</summary>
     public event EventHandler? ClosePopupsRequested;
@@ -397,7 +401,11 @@ public partial class MainViewModel : ObservableObject
         // or a recurring roll-forward (EndsAt). Otherwise leave the collection alone so focus and
         // announcements aren't disrupted every second. The same signature also catches an alarm armed
         // straight on the scheduler (Snooze/Restart-style, bypassing AlarmsChanged) for the Week tab.
-        if (AgendaIsStale()) RebuildAgenda();   // rebuilds the week too
+        if (AgendaIsStale())
+        {
+            RowsRebuildingOnTick?.Invoke(this, EventArgs.Empty);   // the view notes the focused row control
+            RebuildAgenda();                                       // rebuilds the week too
+        }
 
         Timetable.RefreshForTick();
     }
@@ -493,6 +501,8 @@ public partial class MainViewModel : ObservableObject
         Announce(announcement);
         RebuildAgenda();
         AlarmsChanged?.Invoke(this, EventArgs.Empty);
+        // The view runs this once the dialog has closed and the main window is active again.
+        AlarmRowFocusRequested?.Invoke(this, new AlarmRowFocus(id, AlarmRowAction.Edit));
     }
 
     [RelayCommand]
@@ -502,6 +512,7 @@ public partial class MainViewModel : ObservableObject
         CommitPendingDelete();                 // only one outstanding undo at a time
 
         var item = row.Item;
+        var index = Alarms.IndexOf(Alarms.FirstOrDefault(r => r.Item.Id == item.Id));   // by id: a row from an older build still counts
         _scheduler.RemoveAlarm(item);          // disarm at once: it can't fire during the undo window
         _pendingDelete = item;
         _pendingDeleteRemaining = null;        // this is an alarm (re-armed on undo, not a countdown)
@@ -511,6 +522,13 @@ public partial class MainViewModel : ObservableObject
         RebuildAgenda();
         Announce($"Alarm at {row.TimeText} deleted");
         // Note: not persisted yet. The on-disk record survives until CommitPendingDelete (auto-timeout / quit).
+
+        // Focus goes to the row that took this one's place, or the one above when it was the last, or
+        // Undo when none is left. On Edit, not Delete: another Space on Delete would commit this
+        // delete and remove a second alarm, and only the latest delete can be undone.
+        AlarmRowFocusRequested?.Invoke(this, Alarms.Count == 0
+            ? new AlarmRowFocus(Guid.Empty, AlarmRowAction.UndoDelete)
+            : new AlarmRowFocus(Alarms[Math.Clamp(index, 0, Alarms.Count - 1)].Item.Id, AlarmRowAction.Edit));
     }
 
     /// <summary>Wipe every countdown, alarm and missed note. Walks the scheduler rather than the view:
@@ -677,6 +695,10 @@ public partial class MainViewModel : ObservableObject
         _pendingDeleteRemaining = null;
         PendingDeleteLabel = null;
         OnPropertyChanged(nameof(HasPendingDelete));
+        // Undo hides itself with the bar, so focus goes to the restored row. The view's landing for the
+        // hidden bar steps aside while this request is on its way.
+        if (Alarms.Any(r => r.Item.Id == item.Id))
+            AlarmRowFocusRequested?.Invoke(this, new AlarmRowFocus(item.Id, AlarmRowAction.Edit));
     }
 
     /// <summary>Finalize an outstanding delete: for alarms, it leaves disk now. Called on timeout, on quit, or before another action.</summary>
