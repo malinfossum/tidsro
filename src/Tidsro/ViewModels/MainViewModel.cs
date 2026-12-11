@@ -101,6 +101,11 @@ public partial class MainViewModel : ObservableObject
     // The day the rows were built on. "tomorrow" is relative to it, so the rows go stale at midnight.
     private DateTime _agendaDay;
 
+    // Only a one-time alarm says "tomorrow": a recurring row shows its days instead. Exactly
+    // tomorrow, because an alarm that is off can keep a date that has already passed.
+    private static bool IsTomorrow(TimerItem alarm, DateTime today) =>
+        alarm.RecurringDays is null && alarm.EndsAt is { } e && e.Date == today.AddDays(1);
+
     // Null when nothing is skipped.
     private DateTimeOffset? EarliestSkip() => _scheduler.Alarms.Select(_scheduler.FirstSkipped).Min();
 
@@ -117,7 +122,14 @@ public partial class MainViewModel : ObservableObject
     {
         if (!AgendaSignature().SetEquals(_agendaSignature)) return true;
         var now = _scheduler.Now;
-        if (now.Date != _agendaDay) return true;   // a new day: a "tomorrow" tag is now today's
+        if (now.Date != _agendaDay)
+        {
+            // A new day changes a row only where a one-time alarm's "tomorrow" tag comes or goes.
+            // Otherwise the rows, and keyboard focus, stay in place.
+            var before = _agendaDay;
+            if (_scheduler.Alarms.Any(a => IsTomorrow(a, before) != IsTomorrow(a, now.Date))) return true;
+            _agendaDay = now.Date;
+        }
         if (now >= _skipsCheckedAt && (_earliestSkip is null || now < _earliestSkip)) return false;
 
         // The clock left the window. Forward past the earliest skip, that skip is gone. Back past
@@ -582,10 +594,13 @@ public partial class MainViewModel : ObservableObject
         if (row is null) return;
         CommitPendingDelete();                          // settle any outstanding undo first
         var item = row.Item;
-        _scheduler.SetEnabled(item, !item.IsEnabled);   // re-enable rolls a stale recurring alarm forward
+        _scheduler.SetEnabled(item, !item.IsEnabled);   // switched on after its time, it moves to its next one
         RebuildAgenda();
         AlarmsChanged?.Invoke(this, EventArgs.Empty);   // the on/off change is persisted
-        Announce($"Alarm at {row.TimeText} turned {(item.IsEnabled ? "on" : "off")}");
+        // A one-time alarm switched on after its time moves to tomorrow. Say so, since the toggle's
+        // name carries no day.
+        var when = item.IsEnabled && IsTomorrow(item, _agendaDay) ? " for tomorrow" : "";
+        Announce($"Alarm at {row.TimeText} turned {(item.IsEnabled ? "on" : "off")}{when}");
         AlarmRowFocusRequested?.Invoke(this, new AlarmRowFocus(item.Id, AlarmRowAction.Toggle));
     }
 
@@ -713,7 +728,6 @@ public partial class MainViewModel : ObservableObject
         // First: the clock is read before the rows, so a skip that passes mid-build is still the
         // stored earliest one and the next tick rebuilds. Taken after, a row could keep that skip.
         SnapshotAgenda();
-        var tomorrow = _agendaDay.AddDays(1);
 
         // Enabled alarms first, in fire-time order.
         var enabled = _scheduler.Alarms
@@ -734,8 +748,7 @@ public partial class MainViewModel : ObservableObject
         for (var i = 0; i < ordered.Count; i++)
         {
             var a = ordered[i];
-            // Exactly tomorrow: an alarm that is off can keep a date that has already passed.
-            var isTomorrow = a.EndsAt is { } e && e.Date == tomorrow;
+            var isTomorrow = IsTomorrow(a, _agendaDay);
             var isNext = i == 0 && a.IsEnabled;   // a disabled alarm is never "next"
             Alarms.Add(new AlarmItemViewModel(a, isTomorrow, isNext, _scheduler.SkippedCount(a)));
         }

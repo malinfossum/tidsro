@@ -56,7 +56,7 @@ public sealed class SchedulerService
 
     /// <summary>Turn an alarm on or off. Re-enabling an alarm whose time has already passed (e.g.
     /// switched off over the summer) moves it forward: a recurring alarm to its next occurrence, a
-    /// one-time alarm to the next time its clock time comes round, today or tomorrow. Either way it
+    /// one-time alarm to the next time its clock time comes around, today or tomorrow. Either way it
     /// never fires the instant it comes back, and a one-time alarm is never deleted as missed.</summary>
     public void SetEnabled(TimerItem alarm, bool enabled)
     {

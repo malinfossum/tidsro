@@ -260,7 +260,7 @@ public class SchedulerServiceTests
     [Fact]
     public void ArmRecurringAlarm_adds_a_recurring_alarm_with_its_next_occurrence()
     {
-        var (s, c) = New();   // Thu 2026-01-01 09:00
+        var (s, c) = New();   // Thu 01.01.2026 09:00
         var alarm = s.ArmRecurringAlarm(10, 0, RecurrenceRules.AllDays, "Stand-up", SoundChoice.Bell);
         Assert.Same(alarm, Assert.Single(s.Alarms));
         Assert.Equal(TriggerType.Recurring, alarm.TriggerType);
@@ -357,7 +357,7 @@ public class SchedulerServiceTests
     [Fact]
     public void Tick_collapses_many_missed_occurrences_into_one_expiry_and_advances_to_the_future()
     {
-        var (s, c) = New();   // Thu 2026-01-01 09:00
+        var (s, c) = New();   // Thu 01.01.2026 09:00
         // Restore a next occurrence a week in the past, as if the app was closed for a week.
         var past = new DateTimeOffset(2025, 12, 25, 10, 0, 0, TimeSpan.Zero);
         var alarm = s.ArmRecurringAlarm(10, 0, RecurrenceRules.AllDays, "Stand-up", SoundChoice.None, nextFireAt: past);
@@ -443,7 +443,7 @@ public class SchedulerServiceTests
     [Fact]
     public void A_recurring_alarm_warns_before_each_occurrence()
     {
-        var (s, c) = New();   // Thu 2026-01-01 09:00
+        var (s, c) = New();   // Thu 01.01.2026 09:00
         s.ArmRecurringAlarm(10, 0, RecurrenceRules.AllDays, null, SoundChoice.Bell, warnBefore: true); // today 10:00
         var warned = 0; s.Warning += (_, _) => warned++;
 
@@ -539,7 +539,7 @@ public class SchedulerServiceTests
     [Fact]
     public void SetEnabled_true_rolls_a_past_recurring_alarm_forward_without_firing()
     {
-        var (s, c) = New();   // Thu 2026-01-01 09:00
+        var (s, c) = New();   // Thu 01.01.2026 09:00
         var alarm = s.ArmRecurringAlarm(10, 0, RecurrenceRules.AllDays, null, SoundChoice.None, enabled: false);
         var fired = 0; s.Fired += (_, _) => fired++;
 
@@ -580,7 +580,7 @@ public class SchedulerServiceTests
     [InlineData(11, 4)]   // Sat 03.01 11:00: 10:00 has passed, so Sun 04.01
     public void SetEnabled_true_moves_a_past_one_shot_to_its_next_clock_time(int hourNow, int expectedDay)
     {
-        var (s, c) = New();   // Thu 2026-01-01 09:00
+        var (s, c) = New();   // Thu 01.01.2026 09:00
         var alarm = s.ArmClockAlarm(new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero), null,
             SoundChoice.None, enabled: false);
         var fired = 0; s.Fired += (_, _) => fired++;

@@ -25,7 +25,11 @@ public sealed class AlarmItemViewModel
         SkippedCount = skippedCount;
     }
 
-    public string TimeText => Item.EndsAt is { } e ? e.ToString("HH\\:mm") : "--:--";
+    // The time the alarm is set to, so the row, the Edit dialog and the Week tab agree. On the spring
+    // daylight-saving night a recurring alarm's next time reads an hour later after a relaunch.
+    public string TimeText => Item.StartMinute is { } m
+        ? $"{m / 60:D2}:{m % 60:D2}"
+        : Item.EndsAt is { } e ? e.ToString("HH\\:mm") : "--:--";
 
     /// <summary>What the row prints: "09:00" for an instant, "09:00–10:30" for a timetable block, so
     /// the Schedule tab and the Week tab agree about what an alarm is. The command labels keep

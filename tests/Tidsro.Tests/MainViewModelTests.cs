@@ -1875,6 +1875,7 @@ public class MainViewModelTests
         vm.ToggleAlarmCommand.Execute(vm.Alarms[0]);   // off
 
         clock.Now = new DateTimeOffset(2026, 1, 3, 11, 0, 0, TimeSpan.Zero);
+        string? announced = null; vm.Announcement += (_, m) => announced = m;
         vm.ToggleAlarmCommand.Execute(vm.Alarms[0]);   // on again, an hour after 10:00
         sched.Tick();
         vm.RefreshAll();
@@ -1884,5 +1885,21 @@ public class MainViewModelTests
         Assert.Equal(new DateTimeOffset(2026, 1, 4, 10, 0, 0, TimeSpan.Zero), row.Item.EndsAt);
         Assert.True(row.IsTomorrow);
         Assert.Null(vm.MissedNote);
+        Assert.Equal("Alarm at 10:00 turned on for tomorrow", announced);
+    }
+
+    [Fact]
+    public void Midnight_keeps_the_rows_when_no_tomorrow_tag_changes()
+    {
+        var vm = New(out var clock, out var sched);
+        clock.Now = new DateTimeOffset(2026, 1, 1, 23, 0, 0, TimeSpan.Zero);
+        vm.AlarmTimeInput = "08:00"; vm.AlarmRepeat = RepeatOption.Daily; vm.AddAlarmCommand.Execute(null);
+        var row = Assert.Single(vm.Alarms);
+
+        clock.Now = new DateTimeOffset(2026, 1, 2, 0, 0, 1, TimeSpan.Zero);
+        sched.Tick();
+        vm.RefreshAll();
+
+        Assert.Same(row, Assert.Single(vm.Alarms));   // a recurring row has no tag, so focus stays put
     }
 }
