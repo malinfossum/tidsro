@@ -97,8 +97,9 @@ public sealed class TidsroData
 
     // Values near DateTime.Min/MaxValue throw when converted to DateTimeOffset (the local offset
     // pushes them out of range), which would crash the launch arm pass. Reject them here instead.
+    // The margin is over a week because arming a recurring alarm walks up to seven days back from it.
     private static bool IsRepresentable(DateTime t) =>
-        t > DateTime.MinValue.AddDays(2) && t < DateTime.MaxValue.AddDays(-2);
+        t > DateTime.MinValue.AddDays(8) && t < DateTime.MaxValue.AddDays(-8);
 
     /// <summary>The one label rule, used on load and on every add and edit, so what shows is what gets
     /// saved: trimmed, capped at <see cref="MaxLabel"/> without splitting an emoji, and trimmed again so
