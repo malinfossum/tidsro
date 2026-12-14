@@ -599,13 +599,12 @@ public static class TimetableLayout
             if (a.RecurringDays is not { } raw) continue;         // one-shots and countdowns are not timetable rows
             var days = raw & RecurrenceRules.AllDays;             // strip unknown bits, as Sanitized does
             if (days == Weekdays.None) continue;
-            if (a.EndsAt is not { } next) continue;               // no occurrence -> nothing to place
+            if (a.EndsAt is null || a.SetMinute is not { } start) continue;   // no occurrence -> nothing to place
 
-            // Build is total. The start comes from EndsAt and the end from EndMinute — two different
-            // sources, and Sanitized compares the end against Hour/Minute, not against EndsAt. An end
-            // that does not sit after the start is drawn as an instant rather than reaching the
-            // covered-slot walk as a negative span.
-            var start = next.Hour * 60 + next.Minute;
+            // Build is total. The start is SetMinute, the time the alarm is set to, not EndsAt's
+            // hour, which reads an hour later on the spring daylight-saving night once it has been
+            // through local time. An end that does not sit after the start is drawn as an instant
+            // rather than reaching the covered-slot walk as a negative span.
             var end = a.EndMinute is { } e && e > start && e <= DayMinutes ? e : (int?)null;
 
             usable.Add(new Placed(a.Id, a.Label, start, a.Sound, a.IsEnabled, days, end));

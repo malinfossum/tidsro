@@ -49,9 +49,10 @@ public sealed partial class TimetableViewModel : ObservableObject
 
     private HashSet<(Guid Id, int Minute)> SkippedToday(DateTimeOffset now)
     {
-        // Each start stays in its own offset, the zone's offset at that time, because that is where
-        // the entry's minute comes from (EndsAt). Converting to now's offset would shift it by an hour
-        // when a rebuild runs before a daylight-saving switch on the same day.
+        // Each start stays in its own offset, the zone's offset at that time. FirstSkipped builds it
+        // at the alarm's set time (StartMinute), which is where the entry's minute comes from too.
+        // Converting to now's offset would shift it by an hour when a rebuild runs before a
+        // daylight-saving switch on the same day.
         var today = DateOnly.FromDateTime(now.Date);
 
         // Keep only skips whose start has passed today: those can no longer be undone.

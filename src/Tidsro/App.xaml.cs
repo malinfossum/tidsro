@@ -312,8 +312,10 @@ public partial class App : Application
 
     private void ShowMainWindow()
     {
+        // The dialog opens on the row's time, which is the time the alarm is set to, so a Save on the
+        // spring daylight-saving night does not move it an hour.
         Func<AlarmItemViewModel, EditAlarmWindow> editFactory = row => new EditAlarmWindow(
-            new EditAlarmViewModel(row.Item.Id, row.Item.EndsAt?.ToString("HH\\:mm") ?? "",
+            new EditAlarmViewModel(row.Item.Id, row.TimeText,
                 row.Item.EndMinute is { } e ? $"{e / 60:D2}:{e % 60:D2}" : "",
                 row.Item.Label ?? "", row.Item.Sound, row.Item.RecurringDays ?? Weekdays.None, row.Item.WarnBefore,
                 _mainVm.SoundOptionsFor(row.Item.Sound), _mainVm.ApplyAlarmEdit, _sound, _mainVm.PreviewLostSkips));
@@ -474,7 +476,7 @@ public partial class App : Application
     private const string FinalSaveFailedMessage =
         "Tidsro couldn't save your latest changes. They will be lost when Tidsro closes. See Tray ▸ Open log folder for details.";
 
-    private static AlarmRecord ToRecord(TimerItem a) => new()
+    internal static AlarmRecord ToRecord(TimerItem a) => new()
     {
         Id = a.Id,
         FireAt = a.EndsAt?.LocalDateTime ?? default,
@@ -482,13 +484,16 @@ public partial class App : Application
         Sound = a.Sound,
         WarnBefore = a.WarnBefore,
         Enabled = a.IsEnabled,
+        StartMinute = a.StartMinute,
     };
 
-    private static RecurringAlarmRecord ToRecurringRecord(TimerItem a) => new()
+    // The hour and minute come from the time the alarm is set to, never from its next time: inside
+    // the spring daylight-saving gap that time reads an hour later once it is converted to local.
+    internal static RecurringAlarmRecord ToRecurringRecord(TimerItem a) => new()
     {
         Id = a.Id,
-        Hour = a.EndsAt?.Hour ?? 0,
-        Minute = a.EndsAt?.Minute ?? 0,
+        Hour = (a.SetMinute ?? 0) / 60,
+        Minute = (a.SetMinute ?? 0) % 60,
         Days = a.RecurringDays ?? Weekdays.None,
         Label = a.Label,
         Sound = a.Sound,
@@ -504,7 +509,8 @@ public partial class App : Application
         {
             try
             {
-                _scheduler.ArmClockAlarm(LocalToOffset(r.FireAt), r.Label, r.Sound, r.Id, r.WarnBefore, r.Enabled);
+                _scheduler.ArmClockAlarm(LocalToOffset(r.FireAt), r.Label, r.Sound, r.Id, r.WarnBefore, r.Enabled,
+                    r.StartMinute);
             }
             catch { /* a residual bad record must never stop launch (spec §4) */ }
         }

@@ -260,7 +260,7 @@ public class SchedulerServiceTests
     [Fact]
     public void ArmRecurringAlarm_adds_a_recurring_alarm_with_its_next_occurrence()
     {
-        var (s, c) = New();   // Thu 2026-01-01 09:00
+        var (s, c) = New();   // Thu 01.01.2026 09:00
         var alarm = s.ArmRecurringAlarm(10, 0, RecurrenceRules.AllDays, "Stand-up", SoundChoice.Bell);
         Assert.Same(alarm, Assert.Single(s.Alarms));
         Assert.Equal(TriggerType.Recurring, alarm.TriggerType);
@@ -357,7 +357,7 @@ public class SchedulerServiceTests
     [Fact]
     public void Tick_collapses_many_missed_occurrences_into_one_expiry_and_advances_to_the_future()
     {
-        var (s, c) = New();   // Thu 2026-01-01 09:00
+        var (s, c) = New();   // Thu 01.01.2026 09:00
         // Restore a next occurrence a week in the past, as if the app was closed for a week.
         var past = new DateTimeOffset(2025, 12, 25, 10, 0, 0, TimeSpan.Zero);
         var alarm = s.ArmRecurringAlarm(10, 0, RecurrenceRules.AllDays, "Stand-up", SoundChoice.None, nextFireAt: past);
@@ -443,7 +443,7 @@ public class SchedulerServiceTests
     [Fact]
     public void A_recurring_alarm_warns_before_each_occurrence()
     {
-        var (s, c) = New();   // Thu 2026-01-01 09:00
+        var (s, c) = New();   // Thu 01.01.2026 09:00
         s.ArmRecurringAlarm(10, 0, RecurrenceRules.AllDays, null, SoundChoice.Bell, warnBefore: true); // today 10:00
         var warned = 0; s.Warning += (_, _) => warned++;
 
@@ -539,7 +539,7 @@ public class SchedulerServiceTests
     [Fact]
     public void SetEnabled_true_rolls_a_past_recurring_alarm_forward_without_firing()
     {
-        var (s, c) = New();   // Thu 2026-01-01 09:00
+        var (s, c) = New();   // Thu 01.01.2026 09:00
         var alarm = s.ArmRecurringAlarm(10, 0, RecurrenceRules.AllDays, null, SoundChoice.None, enabled: false);
         var fired = 0; s.Fired += (_, _) => fired++;
 
@@ -564,12 +564,131 @@ public class SchedulerServiceTests
     }
 
     [Fact]
-    public void SetEnabled_true_does_not_roll_a_one_shot_forward()
+    public void SetEnabled_true_leaves_a_still_future_one_shot_unchanged()
     {
         var (s, c) = New();
         var fireAt = c.Now + TimeSpan.FromHours(2);
         var alarm = s.ArmClockAlarm(fireAt, null, SoundChoice.None, enabled: false);
         s.SetEnabled(alarm, true);
-        Assert.Equal(fireAt, alarm.EndsAt);   // one-shots have no recurrence to roll
+        Assert.Equal(fireAt, alarm.EndsAt);   // its time is still ahead, so nothing moves
+    }
+
+    // #79: a one-time alarm switched back on after its time comes back at its clock time, on the
+    // next day that time is still ahead, and is never deleted as missed.
+    [Theory]
+    [InlineData(8, 3)]    // Sat 03.01 08:00: 10:00 is still ahead today
+    [InlineData(11, 4)]   // Sat 03.01 11:00: 10:00 has passed, so Sun 04.01
+    public void SetEnabled_true_moves_a_past_one_shot_to_its_next_clock_time(int hourNow, int expectedDay)
+    {
+        var (s, c) = New();   // Thu 01.01.2026 09:00
+        var alarm = s.ArmClockAlarm(new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero), null,
+            SoundChoice.None, enabled: false);
+        var fired = 0; s.Fired += (_, _) => fired++;
+        var expired = 0; s.Expired += (_, _) => expired++;
+
+        c.Now = new DateTimeOffset(2026, 1, 3, hourNow, 0, 0, TimeSpan.Zero);
+        s.SetEnabled(alarm, true);
+        s.Tick();
+
+        Assert.Equal(new DateTimeOffset(2026, 1, expectedDay, 10, 0, 0, TimeSpan.Zero), alarm.EndsAt);
+        Assert.Contains(alarm, s.Alarms);   // still armed, not deleted as missed
+        Assert.Equal(0, fired);
+        Assert.Equal(0, expired);
+    }
+
+    [Fact]
+    public void SetEnabled_true_moves_a_one_shot_just_inside_the_grace_to_tomorrow()
+    {
+        // Off at 09:58, on again at 10:02: the old 10:00 is within the 5-minute grace, but switching
+        // an alarm on must never make it ring the instant it comes back.
+        var (s, c) = New();
+        var alarm = s.ArmClockAlarm(new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero), null,
+            SoundChoice.None, enabled: false);
+        var fired = 0; s.Fired += (_, _) => fired++;
+
+        c.Now = new DateTimeOffset(2026, 1, 1, 10, 2, 0, TimeSpan.Zero);
+        s.SetEnabled(alarm, true);
+        s.Tick();
+
+        Assert.Equal(new DateTimeOffset(2026, 1, 2, 10, 0, 0, TimeSpan.Zero), alarm.EndsAt);
+        Assert.Equal(0, fired);
+    }
+
+    // #78: Oslo springs forward at 02:00 on Sunday 29.03.2026, so 02:30 does not exist that night.
+    private static readonly TimeZoneInfo Oslo = TimeZoneInfo.FindSystemTimeZoneById("Europe/Oslo");
+
+    [Fact]
+    public void A_recurring_alarm_in_the_spring_gap_keeps_its_time_after_a_save_and_a_relaunch()
+    {
+        var c = new FakeClock { Zone = Oslo, Now = new DateTimeOffset(2026, 3, 28, 12, 0, 0, TimeSpan.FromHours(1)) };
+        var s = new SchedulerService(c);
+        var alarm = s.ArmRecurringAlarm(2, 30, RecurrenceRules.AllDays, "Night", SoundChoice.None);
+
+        // Save, then relaunch. The saved next time comes back as local wall-clock time, which on the
+        // switch night is 03:30 summer time (the same instant as 02:30 winter time).
+        var saved = App.ToRecurringRecord(alarm);
+        Assert.Equal((2, 30), (saved.Hour, saved.Minute));
+        var relaunched = new SchedulerService(c);
+        var next = TimeZoneInfo.ConvertTime(alarm.EndsAt!.Value, Oslo);
+        Assert.Equal(3, next.Hour);   // the shape the bug fed on
+        var restored = relaunched.ArmRecurringAlarm(saved.Hour, saved.Minute, saved.Days, saved.Label,
+            saved.Sound, saved.Id, next);
+
+        Assert.Equal((2, 30), (App.ToRecurringRecord(restored).Hour, App.ToRecurringRecord(restored).Minute));
+
+        // It rings on the switch night, then goes back to 02:30 every day after.
+        var fired = 0; relaunched.Fired += (_, _) => fired++;
+        c.Now = new DateTimeOffset(2026, 3, 29, 3, 30, 0, TimeSpan.FromHours(2));
+        relaunched.Tick();
+        Assert.Equal(1, fired);
+        Assert.Equal(new DateTimeOffset(2026, 3, 30, 2, 30, 0, TimeSpan.FromHours(2)), restored.EndsAt);
+    }
+
+    [Fact]
+    public void A_one_time_alarm_in_the_spring_gap_keeps_its_time_when_switched_on_after_a_relaunch()
+    {
+        var c = new FakeClock { Zone = Oslo, Now = new DateTimeOffset(2026, 3, 28, 22, 0, 0, TimeSpan.FromHours(1)) };
+        var s = new SchedulerService(c);
+        var fireAt = ClockTimeRules.ComputeFireAt(c.Now, Oslo, 2, 30);
+        var alarm = s.ArmClockAlarm(fireAt, "Night", SoundChoice.None, enabled: false, startMinute: 150);
+
+        // Save, then relaunch: the saved FireAt comes back as 03:30 summer time.
+        var saved = App.ToRecord(alarm);
+        Assert.Equal(150, saved.StartMinute);
+        var relaunched = new SchedulerService(c);
+        var restored = relaunched.ArmClockAlarm(TimeZoneInfo.ConvertTime(fireAt, Oslo), saved.Label, saved.Sound,
+            saved.Id, saved.WarnBefore, saved.Enabled, saved.StartMinute);
+
+        c.Now = new DateTimeOffset(2026, 3, 30, 12, 0, 0, TimeSpan.FromHours(2));
+        relaunched.SetEnabled(restored, true);
+
+        Assert.Equal(new DateTimeOffset(2026, 3, 31, 2, 30, 0, TimeSpan.FromHours(2)), restored.EndsAt);
+    }
+
+    [Fact]
+    public void A_saved_next_time_off_the_alarms_clock_time_falls_back_to_its_next_occurrence()
+    {
+        // A daily 14:00 saved in another time zone comes back at 20:00 here. It is not a skip: the
+        // alarm rings at 14:00 today and the row shows nothing skipped.
+        var (s, c) = New();   // Thu 01.01.2026 09:00
+        var alarm = s.ArmRecurringAlarm(14, 0, RecurrenceRules.AllDays, null, SoundChoice.None,
+            nextFireAt: new DateTimeOffset(2026, 1, 1, 20, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(new DateTimeOffset(2026, 1, 1, 14, 0, 0, TimeSpan.Zero), alarm.EndsAt);
+        Assert.Equal(0, s.SkippedCount(alarm));
+        var fired = 0; s.Fired += (_, _) => fired++;
+        c.Now = new DateTimeOffset(2026, 1, 1, 14, 0, 0, TimeSpan.Zero);
+        s.Tick();
+        Assert.Equal(1, fired);
+    }
+
+    [Fact]
+    public void A_saved_next_time_on_the_spring_gap_night_is_kept()
+    {
+        var c = new FakeClock { Zone = Oslo, Now = new DateTimeOffset(2026, 3, 28, 12, 0, 0, TimeSpan.FromHours(1)) };
+        var s = new SchedulerService(c);
+        var saved = new DateTimeOffset(2026, 3, 29, 3, 30, 0, TimeSpan.FromHours(2));   // 02:30 winter time
+        var alarm = s.ArmRecurringAlarm(2, 30, Weekdays.Sun, null, SoundChoice.None, nextFireAt: saved);
+        Assert.Equal(saved, alarm.EndsAt);
     }
 }
