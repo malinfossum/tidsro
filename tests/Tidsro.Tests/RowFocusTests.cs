@@ -219,6 +219,25 @@ public class RowFocusTests
     }
 
     [Fact]
+    public void Cancel_prefers_the_timer_above_to_one_below_a_timer_that_rang()
+    {
+        var vm = New(out var clock, out var sched);
+        foreach (var m in new[] { 1, 10, 20, 30 }) vm.StartPresetCommand.Execute(m);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        sched.Tick();                                 // the 1-minute timer rang
+        vm.Running.Single(r => r.Item.OriginalDuration == TimeSpan.FromMinutes(30)).PauseResumeCommand.Execute(null);
+        vm.RefreshAll();                              // running 10 and 20, then the fired one, then the paused 30
+        var above = vm.Running[0].Item.Id;
+        Assert.Equal(TimerState.Fired, vm.Running[2].Item.State);
+        Assert.True(vm.Running[3].IsPaused);
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[1]);
+
+        Assert.Equal([TimerRowFocus.PauseResumeOf(above)], asked);
+    }
+
+    [Fact]
     public void Undo_of_a_canceled_timer_focuses_the_restored_timers_Pause()
     {
         var vm = WithTimers(10, 20);

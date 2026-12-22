@@ -90,7 +90,8 @@ public partial class CompletionPopup : Window
     // Where focus goes back to once the user is done with a card the hotkey (or the tray item) focused:
     // the window the user pressed it from, never the one in front when the card appeared, up to five
     // minutes earlier (#83). That is another app's window the user can type into, or one of Tidsro's
-    // own visible windows (the main window, Settings). A card the hotkey focused earlier hands over its
+    // own visible windows (the main window, Settings, a file dialog or message box, which WPF doesn't
+    // host). A card the hotkey focused earlier hands over its
     // own target: it may be gone by the time this one closes. Anything else gives no target, and the
     // card hands nothing back, so Windows keeps focus where the user is: the tray item (Tidsro's tray
     // menu or hidden tray window is in front) and a press mid Alt+Tab or on the secure desktop.
@@ -104,6 +105,7 @@ public partial class CompletionPopup : Window
             CompletionPopup card when ReferenceEquals(card, this) => _restoreTarget,   // pressed again
             CompletionPopup card => card._restoreTarget,
             Window { IsVisible: true } => foreground,
+            null => NativeFocus.IsRestorable(foreground) ? foreground : IntPtr.Zero,   // the hidden tray window isn't
             _ => IntPtr.Zero,
         };
     }
