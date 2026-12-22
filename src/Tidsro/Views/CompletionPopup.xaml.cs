@@ -95,12 +95,32 @@ public partial class CompletionPopup : Window
         Close();
     }
 
+    // The window to hand focus back to when the hotkey (or the tray item) pulls this card into focus.
+    // The constructor captured the window in front when the card appeared, up to five minutes ago; the
+    // hotkey is pressed from wherever the user is now. So another app's window wins, and so does one of
+    // Tidsro's own visible windows (the main window, Settings). A card the hotkey focused earlier hands
+    // over its own target: it may be gone by the time this one closes. The tray item leaves Tidsro's
+    // hidden tray window in front, which is no place to return to: the constructor's capture stays.
+    private IntPtr RestoreTargetFrom(IntPtr foreground)
+    {
+        if (NativeFocus.BelongsToOtherProcess(foreground)) return foreground;
+        if (foreground == IntPtr.Zero) return _previousForeground;
+        return HwndSource.FromHwnd(foreground)?.RootVisual switch
+        {
+            CompletionPopup card when ReferenceEquals(card, this) => _previousForeground,
+            CompletionPopup card => card._previousForeground,
+            Window { IsVisible: true } => foreground,
+            _ => _previousForeground,
+        };
+    }
+
     /// <summary>Called by the global hotkey: pull this card into keyboard focus on demand.</summary>
     public void FocusForKeyboard()
     {
         // Activate() can't focus a WS_EX_NOACTIVATE window; clear the flag first, then
         // foreground + activate so WPF keyboard focus actually lands (Tab works on first press)
         var h = new WindowInteropHelper(this).Handle;
+        _previousForeground = RestoreTargetFrom(NativeFocus.GetForegroundWindow());
         SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE);
         NativeFocus.SetForeground(h);
         Activate();   // now allowed (flag cleared) — ensures WPF activates the window
