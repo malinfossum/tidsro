@@ -2,6 +2,22 @@
 
 All notable changes to Tidsro are documented here. Dates are ISO 8601.
 
+## [2.7.1] - 2026-12-22
+
+### Fixed
+- **Alarms keep their time through daylight saving**: an alarm set between 02:00 and 03:00 on
+  the night the clocks go forward moved an hour after Tidsro restarted. It now keeps the time you set.
+- **A one-time alarm switched back on is kept**: switching on a one-time alarm whose time had
+  passed deleted it as missed. It now moves to the next time its clock time comes around.
+- **The "tomorrow" tag is right**: an Off one-time alarm from a past day read "tomorrow", and the
+  tag stayed after midnight. It now shows only on an alarm that rings tomorrow.
+- **Keyboard focus stays where you were working**: focus was lost after Delete or Edit on a
+  Schedule row, after Cancel on a timer, and when the list changed at midnight. Delete now moves
+  focus to Edit on the next alarm, Cancel to Pause on the next timer, and Undo to the one that came back.
+- **A card hands focus back to the right window**: when a heads-up closed at its fire time, focus
+  could jump to a window that was in front minutes earlier. A card now hands focus back only when
+  the hotkey gave it focus, and then to the window you pressed the hotkey from.
+
 ## [2.7.0] - 2026-12-03
 
 ### Added
@@ -231,6 +247,7 @@ Clock-time alarms — a "Your day" agenda with one-shot fire-at-HH:MM alarms, op
 ## [1.0.0] — 2026-06-16
 First release — countdown timers with presets or custom durations, pause/resume, reset, and per-timer sounds.
 
+[2.7.1]: https://github.com/malinfossum/tidsro/releases/tag/v2.7.1
 [2.7.0]: https://github.com/malinfossum/tidsro/releases/tag/v2.7.0
 [2.6.2]: https://github.com/malinfossum/tidsro/releases/tag/v2.6.2
 [2.6.1]: https://github.com/malinfossum/tidsro/releases/tag/v2.6.1
