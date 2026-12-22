@@ -7,7 +7,6 @@ internal static class NativeFocus
 {
     [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder className, int maxCount);
@@ -37,13 +36,5 @@ internal static class NativeFocus
         var name = new StringBuilder(64);
         GetClassName(hWnd, name, name.Capacity);
         return name.ToString() is not ("Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
-    }
-
-    /// <summary>True when the window belongs to another app, false for Tidsro's own windows (the tray
-    /// icon's hidden window, the main window, a card) and for a window that no longer exists.</summary>
-    internal static bool BelongsToOtherProcess(IntPtr hWnd)
-    {
-        if (hWnd == IntPtr.Zero || GetWindowThreadProcessId(hWnd, out var pid) == 0) return false;
-        return pid != (uint)Environment.ProcessId;
     }
 }

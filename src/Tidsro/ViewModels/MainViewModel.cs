@@ -385,10 +385,10 @@ public partial class MainViewModel : ObservableObject
     }
 
     // The canceled row took its focused Cancel button with it. Focus goes to Pause/Resume on the timer
-    // now in its place, or the nearest one before it, or the nearest after, or Undo when none is left. Not Cancel: one more
-    // Space press would cancel a second timer and commit the first, and only the latest is undoable.
-    // Timers that already rang are passed over: their rows go once their cards close, taking focus
-    // with them. A fired timer leaves no Undo: with no timer to focus either, nothing is left.
+    // now in its place, else the nearest one before it, else the nearest after, else Undo. Not Cancel:
+    // one more Space press would cancel a second timer and commit the first, and only the latest is
+    // undoable. Timers that already rang are passed over: their rows go once their cards close, taking
+    // focus with them. A fired timer leaves no Undo: with no timer to focus either, nothing is left.
     private void RequestFocusAfterCancel(int index, bool undoable)
     {
         var next = Running.Skip(index).Take(1).Concat(Running.Take(index).Reverse()).Concat(Running.Skip(index + 1))
