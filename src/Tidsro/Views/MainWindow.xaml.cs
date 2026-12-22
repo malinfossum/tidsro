@@ -31,6 +31,7 @@ public partial class MainWindow : Window
         vm.Announcement += (_, message) => UiaNotifier.Announce(this, message);
         vm.EditAlarmRequested += (_, row) => { var dlg = editAlarmFactory(row); dlg.Owner = this; dlg.ShowDialog(); };
         vm.AlarmRowFocusRequested += (_, f) => QueueRowFocus(f);
+        vm.TimerRowFocusRequested += (_, f) => QueueFocus(() => FocusTimerRow(f));
         // A rebuild by the clock (midnight, a passed skip, a fired alarm) has no action to aim at, so
         // note the focused row control while it still exists and come back to it in the new row.
         vm.RowsRebuildingOnTick += (_, _) =>
@@ -41,11 +42,11 @@ public partial class MainWindow : Window
         // It lands focus itself if it focuses nothing, so an owed landing only runs without one.
         Activated += (_, _) =>
         {
-            if (_pendingRowFocus is { } p)
+            if (_pendingFocus is { } p)
             {
-                _pendingRowFocus = null;
+                _pendingFocus = null;
                 _landingOwed = false;
-                QueueRowFocus(p.Focus, p.FallbackIndex);
+                QueueFocus(p);
             }
             else if (_landingOwed) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, LandStrayFocus);
         };
@@ -94,10 +95,10 @@ public partial class MainWindow : Window
         // come back. WPF would otherwise restore focus to the destroyed button.
         if (!IsActive)
         {
-            _pendingRowFocus = (focus, fallbackIndex);
+            _pendingFocus = () => FocusAlarmRow(focus, fallbackIndex);
             return false;
         }
-        _pendingRowFocus = null;
+        _pendingFocus = null;
         // A request saved while the user was away can outlive the bar: the delete was committed since.
         if (focus.Action == AlarmRowAction.UndoDelete)
             return _vm.HasPendingDelete && UndoDeleteButton.Focus();
@@ -121,14 +122,38 @@ public partial class MainWindow : Window
     // Row requests run after the rebuild has laid out the new rows. A request that focuses nothing
     // lands focus instead. The count lets the landing for a hidden undo bar step aside while a request
     // is still on its way, so focus doesn't stop on the first row first.
-    private void QueueRowFocus(AlarmRowFocus focus, int fallbackIndex = -1)
+    private void QueueRowFocus(AlarmRowFocus focus, int fallbackIndex = -1) =>
+        QueueFocus(() => FocusAlarmRow(focus, fallbackIndex));
+
+    private void QueueFocus(Func<bool> tryFocus)
     {
         _rowFocusQueued++;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             _rowFocusQueued--;
-            if (!FocusAlarmRow(focus, fallbackIndex)) LandStrayFocus();
+            if (!tryFocus()) LandStrayFocus();
         });
+    }
+
+    // Cancel and Undo on a countdown destroy or bring back the focused button. Focus goes to a timer's
+    // Pause/Resume, or Undo; the view model picks which (see RequestFocusAfterCancel). Returns true only
+    // when a control took focus. False when the timer is gone, its tab is hidden (Undo on the shared bar
+    // pressed from another tab), the bar has hidden since, nothing is left to focus, or the window is
+    // inactive (the request then waits). Callers land focus on false.
+    private bool FocusTimerRow(TimerRowFocus focus)
+    {
+        if (!IsActive)
+        {
+            _pendingFocus = () => FocusTimerRow(focus);
+            return false;
+        }
+        _pendingFocus = null;
+        if (focus.Target == TimerRowTarget.None) return false;
+        if (focus.Target == TimerRowTarget.Undo) return _vm.HasPendingDelete && UndoDeleteButton.Focus();
+        var row = _vm.Running.FirstOrDefault(r => r.Item.Id == focus.TimerId);
+        if (row is null || TimerList.ItemContainerGenerator.ContainerFromItem(row) is not DependencyObject container)
+            return false;
+        return FindCommandTarget(container, row.PauseResumeCommand)?.Focus() == true;
     }
 
     private ICommand CommandFor(AlarmRowAction action) => action switch
@@ -143,7 +168,7 @@ public partial class MainWindow : Window
     };
 
     // Where focus goes when the window is next active, set while it is not.
-    private (AlarmRowFocus Focus, int FallbackIndex)? _pendingRowFocus;
+    private Func<bool>? _pendingFocus;
     private int _rowFocusQueued;
     // A landing was due while the user was in another window: land on return.
     private bool _landingOwed;

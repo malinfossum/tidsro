@@ -171,8 +171,8 @@ public partial class App : Application
         {
             foreach (var popup in _openPopups.ToList())
                 // IsLoaded: never re-close a window already closing. CloseWithoutRestoringFocus, not
-                // Close: a normal close restores the foreground window captured when the card appeared
-                // (often a different app), which would push the modal Settings dialog behind it.
+                // Close: a card the hotkey focused would hand focus back to the window it was pressed
+                // from (often a different app), which would push the modal Settings dialog behind it.
                 if (popup.IsLoaded) popup.CloseWithoutRestoringFocus();
             _headsUps.Forget();   // a parked heads-up must not come back after a clear or an import
         };
@@ -240,7 +240,7 @@ public partial class App : Application
         ShowHeadsUp(item, playId);
     }
 
-    private void ShowHeadsUp(TimerItem item, int playId = 0, bool returning = false)
+    private void ShowHeadsUp(TimerItem item, int playId = 0)
     {
         var fireAt = item.EndsAt ?? _scheduler.Now;   // this occurrence's fire time, captured now
         if (_headsUps.IsShown(item.Id, fireAt)) return;   // never stack a second card for one occurrence
@@ -248,10 +248,6 @@ public partial class App : Application
         var popup = ShowCard(new PopupViewModel(item, head));   // heads-up (close-only) variant
         popup.Closed += (_, _) => _sound.Stop(playId);
         _headsUps.Opened(popup, item.Id, fireAt);
-        // A returning card opens while Tidsro is in front (the user just pressed Undo or switched the
-        // alarm on), so the window it would hand focus back to is Tidsro itself. On any close, by its
-        // fire time or by its X, it leaves focus where it is.
-        if (returning) popup.KeepFocusOnClose();
     }
 
     // Show a completion card bottom-right without stealing focus, track it in the stack, and keep the
@@ -291,7 +287,7 @@ public partial class App : Application
         // Only while the alarm still asks for a heads-up: an edit may have switched Warn off meanwhile.
         foreach (var id in changes.Back)
             if (_scheduler.Alarms.FirstOrDefault(a => a.Id == id) is { WarnBefore: true } alarm)
-                ShowHeadsUp(alarm, returning: true);
+                ShowHeadsUp(alarm);
     }
 
     private void PositionPopup(CompletionPopup popup, int indexFromBottom)

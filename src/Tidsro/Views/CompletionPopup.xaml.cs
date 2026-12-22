@@ -14,7 +14,7 @@ public partial class CompletionPopup : Window
     private const int GWL_EXSTYLE = -20, WS_EX_NOACTIVATE = 0x08000000;
 
     private readonly PopupViewModel _vm;
-    private IntPtr _previousForeground;
+    private IntPtr _restoreTarget;   // set by FocusForKeyboard: where focus goes back to when the card closes
     private bool _suppressFocusRestore;
     private bool _focusedForKeyboard;   // set by the hotkey or the tray item, cleared when the card loses activation
 
@@ -24,9 +24,6 @@ public partial class CompletionPopup : Window
         _vm = vm;
         DataContext = vm;
         vm.CloseRequested += (_, _) => Close();
-
-        // remember who had focus so we can return it on dismiss
-        _previousForeground = NativeFocus.GetForegroundWindow();
 
         SourceInitialized += (_, _) =>
         {
@@ -79,20 +76,33 @@ public partial class CompletionPopup : Window
             if (!_focusedForKeyboard || h == IntPtr.Zero || NativeFocus.GetForegroundWindow() != h)
                 _suppressFocusRestore = true;
         };
-        Closed += (_, _) => { if (!_suppressFocusRestore) NativeFocus.Restore(_previousForeground); };
+        Closed += (_, _) => { if (!_suppressFocusRestore) NativeFocus.Restore(_restoreTarget); };
     }
 
-    /// <summary>Never hand focus back when this card closes, however it closes. For a card shown
-    /// while Tidsro itself is in front, where the window it captured is Tidsro.</summary>
-    public void KeepFocusOnClose() => _suppressFocusRestore = true;
-
-    /// <summary>Close without restoring the window that was foreground when this card appeared. Used
-    /// when a bulk wipe closes every open card at once — restoring each card's own captured foreground
-    /// (often a different, unrelated app) would push the modal Settings dialog behind it.</summary>
+    /// <summary>Close without handing focus back. Used when a bulk wipe closes every open card at once
+    /// from the modal Settings dialog: focus must stay there.</summary>
     public void CloseWithoutRestoringFocus()
     {
-        KeepFocusOnClose();
+        _suppressFocusRestore = true;
         Close();
+    }
+
+    // Where focus goes back to once the user is done with a card the hotkey (or the tray item) focused:
+    // the window the user pressed it from, never the one in front when the card appeared, up to five
+    // minutes earlier (#83). Any window the user can type into counts: another app's, or Tidsro's main
+    // window, Settings or a file dialog. A card the hotkey focused earlier hands over its own target: it
+    // may be gone by the time this one closes. Anything else gives no target and the card hands nothing
+    // back, so Windows keeps focus where the user is: the tray item (Tidsro's hidden tray window, or its
+    // menu, gone by the time the card closes, is in front) and a press mid Alt+Tab or on the secure desktop.
+    private IntPtr RestoreTargetFrom(IntPtr foreground)
+    {
+        if (foreground == IntPtr.Zero) return IntPtr.Zero;
+        return HwndSource.FromHwnd(foreground)?.RootVisual switch
+        {
+            CompletionPopup card when ReferenceEquals(card, this) => _restoreTarget,   // pressed again
+            CompletionPopup card => card._restoreTarget,
+            _ => NativeFocus.IsRestorable(foreground) ? foreground : IntPtr.Zero,
+        };
     }
 
     /// <summary>Called by the global hotkey: pull this card into keyboard focus on demand.</summary>
@@ -101,6 +111,7 @@ public partial class CompletionPopup : Window
         // Activate() can't focus a WS_EX_NOACTIVATE window; clear the flag first, then
         // foreground + activate so WPF keyboard focus actually lands (Tab works on first press)
         var h = new WindowInteropHelper(this).Handle;
+        _restoreTarget = RestoreTargetFrom(NativeFocus.GetForegroundWindow());
         SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE);
         NativeFocus.SetForeground(h);
         Activate();   // now allowed (flag cleared) — ensures WPF activates the window

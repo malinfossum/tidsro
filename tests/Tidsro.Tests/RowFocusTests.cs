@@ -128,4 +128,140 @@ public class RowFocusTests
         Assert.Equal([1], rowsAtRaise);   // raised once, while the old row was still there
         Assert.False(Assert.Single(vm.Alarms).IsTomorrow);
     }
+
+    // Cancel and Undo on a countdown: focus goes to a timer's Pause/Resume, or Undo, never to Cancel.
+
+    private static MainViewModel WithTimers(params int[] minutes)
+    {
+        var vm = New(out _, out _);
+        foreach (var m in minutes) vm.StartPresetCommand.Execute(m);   // listed soonest first
+        return vm;
+    }
+
+    private static List<TimerRowFocus> RecordTimers(MainViewModel vm)
+    {
+        var asked = new List<TimerRowFocus>();
+        vm.TimerRowFocusRequested += (_, f) => asked.Add(f);
+        return asked;
+    }
+
+    [Fact]
+    public void Cancel_moves_focus_to_the_next_timers_Pause()
+    {
+        var vm = WithTimers(10, 20, 30);
+        var next = vm.Running[2].Item.Id;
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[1]);
+
+        Assert.Equal([TimerRowFocus.PauseResumeOf(next)], asked);
+    }
+
+    [Fact]
+    public void Cancel_of_the_last_timer_moves_focus_to_the_timer_before()
+    {
+        var vm = WithTimers(10, 20);
+        var before = vm.Running[0].Item.Id;
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[1]);
+
+        Assert.Equal([TimerRowFocus.PauseResumeOf(before)], asked);
+    }
+
+    [Fact]
+    public void Cancel_of_the_only_timer_moves_focus_to_Undo()
+    {
+        var vm = WithTimers(10);
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[0]);
+
+        Assert.Equal([TimerRowFocus.Undo], asked);
+        Assert.True(vm.HasPendingDelete);
+    }
+
+    [Fact]
+    public void Cancel_of_the_only_timer_after_it_fired_leaves_nothing_to_focus()
+    {
+        var vm = New(out var clock, out var sched);
+        vm.StartPresetCommand.Execute(1);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        sched.Tick();                                 // it rang: its card is open, its row still here
+        Assert.Equal(TimerState.Fired, vm.Running[0].Item.State);
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[0]);
+
+        Assert.Equal([TimerRowFocus.None], asked);    // no Undo bar for a timer that already rang
+        Assert.False(vm.HasPendingDelete);
+    }
+
+    [Fact]
+    public void Cancel_passes_over_a_timer_that_already_rang()
+    {
+        var vm = New(out var clock, out var sched);
+        vm.StartPresetCommand.Execute(1);
+        vm.StartPresetCommand.Execute(10);
+        vm.StartPresetCommand.Execute(20);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        sched.Tick();                                 // the 1-minute timer rang; its row stays until its card closes
+        vm.RefreshAll();
+        var fired = vm.Running.Single(r => r.Item.State == TimerState.Fired);
+        var running = vm.Running.Where(r => r.Item.State != TimerState.Fired).ToList();
+        Assert.Same(fired, vm.Running[^1]);           // paused and fired rows sort below the running ones
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(running[^1]);   // the last running timer: its neighbors are the other running one and the fired one
+
+        Assert.Equal([TimerRowFocus.PauseResumeOf(running[0].Item.Id)], asked);
+        Assert.Contains(fired, vm.Running);
+    }
+
+    [Fact]
+    public void Cancel_prefers_the_timer_above_to_one_below_a_timer_that_rang()
+    {
+        var vm = New(out var clock, out var sched);
+        foreach (var m in new[] { 1, 10, 20, 30 }) vm.StartPresetCommand.Execute(m);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        sched.Tick();                                 // the 1-minute timer rang
+        vm.Running.Single(r => r.Item.OriginalDuration == TimeSpan.FromMinutes(30)).PauseResumeCommand.Execute(null);
+        vm.RefreshAll();                              // running 10 and 20, then the fired one, then the paused 30
+        var above = vm.Running[0].Item.Id;
+        Assert.Equal(TimerState.Fired, vm.Running[2].Item.State);
+        Assert.True(vm.Running[3].IsPaused);
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[1]);
+
+        Assert.Equal([TimerRowFocus.PauseResumeOf(above)], asked);
+    }
+
+    [Fact]
+    public void Undo_of_a_canceled_timer_focuses_the_restored_timers_Pause()
+    {
+        var vm = WithTimers(10, 20);
+        var canceled = vm.Running[0].Item.Id;
+        vm.CancelTimerCommand.Execute(vm.Running[0]);
+        var asked = RecordTimers(vm);
+        var alarmAsks = Record(vm);
+
+        vm.UndoDeleteCommand.Execute(null);
+
+        Assert.Equal([TimerRowFocus.PauseResumeOf(canceled)], asked);
+        Assert.Empty(alarmAsks);
+    }
+
+    [Fact]
+    public void Undo_of_a_deleted_alarm_asks_nothing_of_the_timers()
+    {
+        var vm = WithAlarmsAt("10:00");
+        vm.StartPresetCommand.Execute(10);
+        vm.DeleteAlarmCommand.Execute(vm.Alarms[0]);
+        var asked = RecordTimers(vm);
+
+        vm.UndoDeleteCommand.Execute(null);
+
+        Assert.Empty(asked);
+    }
 }
