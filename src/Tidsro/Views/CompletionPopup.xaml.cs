@@ -128,7 +128,9 @@ public partial class CompletionPopup : Window
         // the foreground (another app holds the lock): then no Deactivated will come to re-arm the flag,
         // so re-arm it here and leave the card calm.
         _focusedForKeyboard = NativeFocus.GetForegroundWindow() == h;
-        if (!_focusedForKeyboard)
+        if (_focusedForKeyboard)
+            _suppressFocusRestore = false;   // KeepFocusOnClose was about the old target; this one is fresh
+        else
             SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
         Actions.Opacity = 1;
         Keyboard.Focus(DismissX);   // Deactivated re-arms NOACTIVATE on blur

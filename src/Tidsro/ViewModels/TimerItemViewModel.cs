@@ -5,11 +5,16 @@ using Tidsro.Services;
 
 namespace Tidsro.ViewModels;
 
-/// <summary>Where focus goes after Cancel or Undo changed the timer list: that timer's Pause/Resume,
-/// or the Undo button on the cancel bar (<see cref="Undo"/>, an empty TimerId).</summary>
-public sealed record TimerRowFocus(Guid TimerId)
+/// <summary>Where focus goes after Cancel or Undo changed the timer list. Undo is the button on the
+/// cancel bar, and None means nothing is left to focus (the view lands focus on the tab header). Both
+/// have an empty TimerId.</summary>
+public enum TimerRowTarget { PauseResume, Undo, None }
+
+public sealed record TimerRowFocus(Guid TimerId, TimerRowTarget Target)
 {
-    public static TimerRowFocus Undo { get; } = new(Guid.Empty);
+    public static TimerRowFocus Undo { get; } = new(Guid.Empty, TimerRowTarget.Undo);
+    public static TimerRowFocus None { get; } = new(Guid.Empty, TimerRowTarget.None);
+    public static TimerRowFocus PauseResumeOf(Guid timerId) => new(timerId, TimerRowTarget.PauseResume);
 }
 
 public partial class TimerItemViewModel : ObservableObject

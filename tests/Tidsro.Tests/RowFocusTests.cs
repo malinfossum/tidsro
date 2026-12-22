@@ -154,7 +154,7 @@ public class RowFocusTests
 
         vm.CancelTimerCommand.Execute(vm.Running[1]);
 
-        Assert.Equal([new TimerRowFocus(next)], asked);
+        Assert.Equal([TimerRowFocus.PauseResumeOf(next)], asked);
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public class RowFocusTests
 
         vm.CancelTimerCommand.Execute(vm.Running[1]);
 
-        Assert.Equal([new TimerRowFocus(before)], asked);
+        Assert.Equal([TimerRowFocus.PauseResumeOf(before)], asked);
     }
 
     [Fact]
@@ -182,6 +182,22 @@ public class RowFocusTests
     }
 
     [Fact]
+    public void Cancel_of_the_only_timer_after_it_fired_leaves_nothing_to_focus()
+    {
+        var vm = New(out var clock, out var sched);
+        vm.StartPresetCommand.Execute(1);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        sched.Tick();                                 // it rang: its card is open, its row still here
+        Assert.Equal(TimerState.Fired, vm.Running[0].Item.State);
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[0]);
+
+        Assert.Equal([TimerRowFocus.None], asked);    // no Undo bar for a timer that already rang
+        Assert.False(vm.HasPendingDelete);
+    }
+
+    [Fact]
     public void Undo_of_a_canceled_timer_focuses_the_restored_timers_Pause()
     {
         var vm = WithTimers(10, 20);
@@ -192,7 +208,7 @@ public class RowFocusTests
 
         vm.UndoDeleteCommand.Execute(null);
 
-        Assert.Equal([new TimerRowFocus(canceled)], asked);
+        Assert.Equal([TimerRowFocus.PauseResumeOf(canceled)], asked);
         Assert.Empty(alarmAsks);
     }
 

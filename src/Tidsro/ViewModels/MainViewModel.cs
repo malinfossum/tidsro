@@ -373,7 +373,7 @@ public partial class MainViewModel : ObservableObject
             // It already rang, so there is nothing to count down again. Restoring it would leave a
             // 00:00 row that never fires and never clears, so canceling it is final.
             Announce("Timer canceled");
-            RequestFocusAfterCancel(index);
+            RequestFocusAfterCancel(index, undoable: false);
             return;
         }
         _pendingDelete = item;
@@ -381,17 +381,18 @@ public partial class MainViewModel : ObservableObject
         PendingDeleteLabel = $"Timer canceled{(string.IsNullOrEmpty(item.Label) ? "" : $" · {item.Label}")}";
         OnPropertyChanged(nameof(HasPendingDelete));
         Announce("Timer canceled");
-        RequestFocusAfterCancel(index);
+        RequestFocusAfterCancel(index, undoable: true);
     }
 
     // The canceled row took its focused Cancel button with it. Focus goes to Pause/Resume on the timer
     // now in its place, or the one before when it was last, or Undo when none is left. Not Cancel: one
     // more Space press would cancel a second timer and commit the first, and only the latest is undoable.
-    // A fired timer leaves no Undo: the view then lands focus on the tab header.
-    private void RequestFocusAfterCancel(int index) =>
-        TimerRowFocusRequested?.Invoke(this, Running.Count == 0
-            ? TimerRowFocus.Undo
-            : new TimerRowFocus(Running[Math.Clamp(index, 0, Running.Count - 1)].Item.Id));
+    // A fired timer leaves no Undo: with no timer left either, nothing is.
+    private void RequestFocusAfterCancel(int index, bool undoable) =>
+        TimerRowFocusRequested?.Invoke(this,
+            Running.Count > 0 ? TimerRowFocus.PauseResumeOf(Running[Math.Clamp(index, 0, Running.Count - 1)].Item.Id)
+            : undoable ? TimerRowFocus.Undo
+            : TimerRowFocus.None);
 
     public void RefreshAll()
     {
@@ -717,7 +718,7 @@ public partial class MainViewModel : ObservableObject
         if (Alarms.Any(r => r.Item.Id == item.Id))
             AlarmRowFocusRequested?.Invoke(this, new AlarmRowFocus(item.Id, AlarmRowAction.Edit));
         else if (Running.Any(r => r.Item.Id == item.Id))
-            TimerRowFocusRequested?.Invoke(this, new TimerRowFocus(item.Id));
+            TimerRowFocusRequested?.Invoke(this, TimerRowFocus.PauseResumeOf(item.Id));
     }
 
     /// <summary>Finalize an outstanding delete: for alarms, it leaves disk now. Called on timeout, on quit, or before another action.</summary>
