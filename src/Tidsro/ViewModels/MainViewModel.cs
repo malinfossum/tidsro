@@ -157,6 +157,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Raised after a row action rebuilt the agenda, which destroyed the focused control.
     /// The view puts focus back on the same control in the same alarm's new row.</summary>
     public event EventHandler<AlarmRowFocus>? AlarmRowFocusRequested;
+    /// <summary>Raised after Cancel or Undo changed the timer list, which destroyed or brought back
+    /// the focused button. The view focuses the named timer's Pause/Resume, or Undo.</summary>
+    public event EventHandler<TimerRowFocus>? TimerRowFocusRequested;
     /// <summary>Raised just before a clock tick rebuilds the rows (midnight, a passed skip, a fired
     /// alarm), while the old rows still exist. The view notes the focused row control here and puts
     /// focus back on it after. Row actions ask for their own target instead.</summary>
@@ -361,6 +364,7 @@ public partial class MainViewModel : ObservableObject
         CommitPendingDelete();                       // only one outstanding undo at a time
         var item = row.Item;
         var remaining = _scheduler.Remaining(item);  // capture BEFORE canceling
+        var index = Running.IndexOf(row);
         _scheduler.Cancel(item);
         Running.Remove(row);                         // instant removal — no 1s tick lag
         MarkNextRunning();                           // highlight jumps to the new soonest at once
@@ -369,6 +373,7 @@ public partial class MainViewModel : ObservableObject
             // It already rang, so there is nothing to count down again. Restoring it would leave a
             // 00:00 row that never fires and never clears, so canceling it is final.
             Announce("Timer canceled");
+            RequestFocusAfterCancel(index);
             return;
         }
         _pendingDelete = item;
@@ -376,7 +381,17 @@ public partial class MainViewModel : ObservableObject
         PendingDeleteLabel = $"Timer canceled{(string.IsNullOrEmpty(item.Label) ? "" : $" · {item.Label}")}";
         OnPropertyChanged(nameof(HasPendingDelete));
         Announce("Timer canceled");
+        RequestFocusAfterCancel(index);
     }
+
+    // The canceled row took its focused Cancel button with it. Focus goes to Pause/Resume on the timer
+    // now in its place, or the one before when it was last, or Undo when none is left. Not Cancel: one
+    // more Space press would cancel a second timer and commit the first, and only the latest is undoable.
+    // A fired timer leaves no Undo: the view then lands focus on the tab header.
+    private void RequestFocusAfterCancel(int index) =>
+        TimerRowFocusRequested?.Invoke(this, Running.Count == 0
+            ? TimerRowFocus.Undo
+            : new TimerRowFocus(Running[Math.Clamp(index, 0, Running.Count - 1)].Item.Id));
 
     public void RefreshAll()
     {
@@ -697,9 +712,12 @@ public partial class MainViewModel : ObservableObject
         PendingDeleteLabel = null;
         OnPropertyChanged(nameof(HasPendingDelete));
         // Undo hides itself with the bar, so focus goes to the restored row. The view's landing for the
-        // hidden bar steps aside while this request is on its way.
+        // hidden bar steps aside while this request is on its way. A restored timer gets its Pause/Resume,
+        // not Cancel: one more Space press would cancel it again.
         if (Alarms.Any(r => r.Item.Id == item.Id))
             AlarmRowFocusRequested?.Invoke(this, new AlarmRowFocus(item.Id, AlarmRowAction.Edit));
+        else if (Running.Any(r => r.Item.Id == item.Id))
+            TimerRowFocusRequested?.Invoke(this, new TimerRowFocus(item.Id));
     }
 
     /// <summary>Finalize an outstanding delete: for alarms, it leaves disk now. Called on timeout, on quit, or before another action.</summary>

@@ -5,6 +5,13 @@ using Tidsro.Services;
 
 namespace Tidsro.ViewModels;
 
+/// <summary>Where focus goes after Cancel or Undo changed the timer list: that timer's Pause/Resume,
+/// or the Undo button on the cancel bar (<see cref="Undo"/>, an empty TimerId).</summary>
+public sealed record TimerRowFocus(Guid TimerId)
+{
+    public static TimerRowFocus Undo { get; } = new(Guid.Empty);
+}
+
 public partial class TimerItemViewModel : ObservableObject
 {
     // Segoe Fluent Icons code points, rendered via the pause button's FontFamily in the View.

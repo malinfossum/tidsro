@@ -386,7 +386,7 @@
           </Border>
         </Grid>
 
-        <ItemsControl ItemsSource="{Binding Running}" Margin="{StaticResource SectionGap}">
+        <ItemsControl x:Name="TimerList" ItemsSource="{Binding Running}" Margin="{StaticResource SectionGap}">
           <!-- The hero above renders Running[0]'s countdown, so that ONE row drops its own numerals
                (see the RemainingText TextBlock below) or the number is on screen twice. The row
                itself stays: it keeps pause/reset/cancel bound to its own item, its label, its finish

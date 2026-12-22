@@ -31,6 +31,7 @@ public partial class MainWindow : Window
         vm.Announcement += (_, message) => UiaNotifier.Announce(this, message);
         vm.EditAlarmRequested += (_, row) => { var dlg = editAlarmFactory(row); dlg.Owner = this; dlg.ShowDialog(); };
         vm.AlarmRowFocusRequested += (_, f) => QueueRowFocus(f);
+        vm.TimerRowFocusRequested += (_, f) => QueueFocus(() => FocusTimerRow(f));
         // A rebuild by the clock (midnight, a passed skip, a fired alarm) has no action to aim at, so
         // note the focused row control while it still exists and come back to it in the new row.
         vm.RowsRebuildingOnTick += (_, _) =>
@@ -121,14 +122,32 @@ public partial class MainWindow : Window
     // Row requests run after the rebuild has laid out the new rows. A request that focuses nothing
     // lands focus instead. The count lets the landing for a hidden undo bar step aside while a request
     // is still on its way, so focus doesn't stop on the first row first.
-    private void QueueRowFocus(AlarmRowFocus focus, int fallbackIndex = -1)
+    private void QueueRowFocus(AlarmRowFocus focus, int fallbackIndex = -1) =>
+        QueueFocus(() => FocusAlarmRow(focus, fallbackIndex));
+
+    private void QueueFocus(Func<bool> tryFocus)
     {
         _rowFocusQueued++;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             _rowFocusQueued--;
-            if (!FocusAlarmRow(focus, fallbackIndex)) LandStrayFocus();
+            if (!tryFocus()) LandStrayFocus();
         });
+    }
+
+    // Cancel and Undo on a countdown destroy or bring back the focused button. Focus goes to a timer's
+    // Pause/Resume, or Undo; the view model picks which (see RequestFocusAfterCancel). Returns true only
+    // when a control took focus. False when the timer is gone, its tab is hidden (Undo on the shared bar
+    // pressed from another tab), the bar has hidden since, or the window is inactive: the caller then
+    // lands focus, which waits for the user to come back.
+    private bool FocusTimerRow(TimerRowFocus focus)
+    {
+        if (!IsActive) return false;
+        if (focus == TimerRowFocus.Undo) return _vm.HasPendingDelete && UndoDeleteButton.Focus();
+        var row = _vm.Running.FirstOrDefault(r => r.Item.Id == focus.TimerId);
+        if (row is null || TimerList.ItemContainerGenerator.ContainerFromItem(row) is not DependencyObject container)
+            return false;
+        return FindCommandTarget(container, row.PauseResumeCommand)?.Focus() == true;
     }
 
     private ICommand CommandFor(AlarmRowAction action) => action switch

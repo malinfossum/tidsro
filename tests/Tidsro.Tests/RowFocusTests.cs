@@ -128,4 +128,84 @@ public class RowFocusTests
         Assert.Equal([1], rowsAtRaise);   // raised once, while the old row was still there
         Assert.False(Assert.Single(vm.Alarms).IsTomorrow);
     }
+
+    // Cancel and Undo on a countdown: focus goes to a timer's Pause/Resume, or Undo, never to Cancel.
+
+    private static MainViewModel WithTimers(params int[] minutes)
+    {
+        var vm = New(out _, out _);
+        foreach (var m in minutes) vm.StartPresetCommand.Execute(m);   // listed soonest first
+        return vm;
+    }
+
+    private static List<TimerRowFocus> RecordTimers(MainViewModel vm)
+    {
+        var asked = new List<TimerRowFocus>();
+        vm.TimerRowFocusRequested += (_, f) => asked.Add(f);
+        return asked;
+    }
+
+    [Fact]
+    public void Cancel_moves_focus_to_the_next_timers_Pause()
+    {
+        var vm = WithTimers(10, 20, 30);
+        var next = vm.Running[2].Item.Id;
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[1]);
+
+        Assert.Equal([new TimerRowFocus(next)], asked);
+    }
+
+    [Fact]
+    public void Cancel_of_the_last_timer_moves_focus_to_the_timer_before()
+    {
+        var vm = WithTimers(10, 20);
+        var before = vm.Running[0].Item.Id;
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[1]);
+
+        Assert.Equal([new TimerRowFocus(before)], asked);
+    }
+
+    [Fact]
+    public void Cancel_of_the_only_timer_moves_focus_to_Undo()
+    {
+        var vm = WithTimers(10);
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(vm.Running[0]);
+
+        Assert.Equal([TimerRowFocus.Undo], asked);
+        Assert.True(vm.HasPendingDelete);
+    }
+
+    [Fact]
+    public void Undo_of_a_canceled_timer_focuses_the_restored_timers_Pause()
+    {
+        var vm = WithTimers(10, 20);
+        var canceled = vm.Running[0].Item.Id;
+        vm.CancelTimerCommand.Execute(vm.Running[0]);
+        var asked = RecordTimers(vm);
+        var alarmAsks = Record(vm);
+
+        vm.UndoDeleteCommand.Execute(null);
+
+        Assert.Equal([new TimerRowFocus(canceled)], asked);
+        Assert.Empty(alarmAsks);
+    }
+
+    [Fact]
+    public void Undo_of_a_deleted_alarm_asks_nothing_of_the_timers()
+    {
+        var vm = WithAlarmsAt("10:00");
+        vm.StartPresetCommand.Execute(10);
+        vm.DeleteAlarmCommand.Execute(vm.Alarms[0]);
+        var asked = RecordTimers(vm);
+
+        vm.UndoDeleteCommand.Execute(null);
+
+        Assert.Empty(asked);
+    }
 }
