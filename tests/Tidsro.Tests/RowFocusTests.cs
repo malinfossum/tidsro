@@ -198,6 +198,27 @@ public class RowFocusTests
     }
 
     [Fact]
+    public void Cancel_passes_over_a_timer_that_already_rang()
+    {
+        var vm = New(out var clock, out var sched);
+        vm.StartPresetCommand.Execute(1);
+        vm.StartPresetCommand.Execute(10);
+        vm.StartPresetCommand.Execute(20);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        sched.Tick();                                 // the 1-minute timer rang; its row stays until its card closes
+        vm.RefreshAll();
+        var fired = vm.Running.Single(r => r.Item.State == TimerState.Fired);
+        var running = vm.Running.Where(r => r.Item.State != TimerState.Fired).ToList();
+        Assert.Same(fired, vm.Running[^1]);           // paused and fired rows sort below the running ones
+        var asked = RecordTimers(vm);
+
+        vm.CancelTimerCommand.Execute(running[^1]);   // the last running timer: its neighbors are the other running one and the fired one
+
+        Assert.Equal([TimerRowFocus.PauseResumeOf(running[0].Item.Id)], asked);
+        Assert.Contains(fired, vm.Running);
+    }
+
+    [Fact]
     public void Undo_of_a_canceled_timer_focuses_the_restored_timers_Pause()
     {
         var vm = WithTimers(10, 20);

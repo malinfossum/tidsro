@@ -14,7 +14,7 @@ public partial class CompletionPopup : Window
     private const int GWL_EXSTYLE = -20, WS_EX_NOACTIVATE = 0x08000000;
 
     private readonly PopupViewModel _vm;
-    private IntPtr _previousForeground;
+    private IntPtr _restoreTarget;   // set by FocusForKeyboard: where focus goes back to when the card closes
     private bool _suppressFocusRestore;
     private bool _focusedForKeyboard;   // set by the hotkey or the tray item, cleared when the card loses activation
 
@@ -24,9 +24,6 @@ public partial class CompletionPopup : Window
         _vm = vm;
         DataContext = vm;
         vm.CloseRequested += (_, _) => Close();
-
-        // remember who had focus so we can return it on dismiss
-        _previousForeground = NativeFocus.GetForegroundWindow();
 
         SourceInitialized += (_, _) =>
         {
@@ -79,38 +76,35 @@ public partial class CompletionPopup : Window
             if (!_focusedForKeyboard || h == IntPtr.Zero || NativeFocus.GetForegroundWindow() != h)
                 _suppressFocusRestore = true;
         };
-        Closed += (_, _) => { if (!_suppressFocusRestore) NativeFocus.Restore(_previousForeground); };
+        Closed += (_, _) => { if (!_suppressFocusRestore) NativeFocus.Restore(_restoreTarget); };
     }
 
-    /// <summary>Never hand focus back when this card closes, however it closes. For a card shown
-    /// while Tidsro itself is in front, where the window it captured is Tidsro.</summary>
-    public void KeepFocusOnClose() => _suppressFocusRestore = true;
-
-    /// <summary>Close without restoring the window that was foreground when this card appeared. Used
-    /// when a bulk wipe closes every open card at once — restoring each card's own captured foreground
-    /// (often a different, unrelated app) would push the modal Settings dialog behind it.</summary>
+    /// <summary>Close without handing focus back. Used when a bulk wipe closes every open card at once
+    /// from the modal Settings dialog: focus must stay there.</summary>
     public void CloseWithoutRestoringFocus()
     {
-        KeepFocusOnClose();
+        _suppressFocusRestore = true;
         Close();
     }
 
-    // The window to hand focus back to when the hotkey (or the tray item) pulls this card into focus.
-    // The constructor captured the window in front when the card appeared, up to five minutes ago; the
-    // hotkey is pressed from wherever the user is now. So another app's window wins, and so does one of
-    // Tidsro's own visible windows (the main window, Settings). A card the hotkey focused earlier hands
-    // over its own target: it may be gone by the time this one closes. The tray item leaves Tidsro's
-    // hidden tray window in front, which is no place to return to: the constructor's capture stays.
+    // Where focus goes back to once the user is done with a card the hotkey (or the tray item) focused:
+    // the window the user pressed it from, never the one in front when the card appeared, up to five
+    // minutes earlier (#83). That is another app's window the user can type into, or one of Tidsro's
+    // own visible windows (the main window, Settings). A card the hotkey focused earlier hands over its
+    // own target: it may be gone by the time this one closes. Anything else gives no target, and the
+    // card hands nothing back, so Windows keeps focus where the user is: the tray item (Tidsro's tray
+    // menu or hidden tray window is in front) and a press mid Alt+Tab or on the secure desktop.
     private IntPtr RestoreTargetFrom(IntPtr foreground)
     {
-        if (NativeFocus.BelongsToOtherProcess(foreground)) return foreground;
-        if (foreground == IntPtr.Zero) return _previousForeground;
+        if (foreground == IntPtr.Zero) return IntPtr.Zero;
+        if (NativeFocus.BelongsToOtherProcess(foreground))
+            return NativeFocus.IsRestorable(foreground) ? foreground : IntPtr.Zero;
         return HwndSource.FromHwnd(foreground)?.RootVisual switch
         {
-            CompletionPopup card when ReferenceEquals(card, this) => _previousForeground,
-            CompletionPopup card => card._previousForeground,
+            CompletionPopup card when ReferenceEquals(card, this) => _restoreTarget,   // pressed again
+            CompletionPopup card => card._restoreTarget,
             Window { IsVisible: true } => foreground,
-            _ => _previousForeground,
+            _ => IntPtr.Zero,
         };
     }
 
@@ -120,7 +114,7 @@ public partial class CompletionPopup : Window
         // Activate() can't focus a WS_EX_NOACTIVATE window; clear the flag first, then
         // foreground + activate so WPF keyboard focus actually lands (Tab works on first press)
         var h = new WindowInteropHelper(this).Handle;
-        _previousForeground = RestoreTargetFrom(NativeFocus.GetForegroundWindow());
+        _restoreTarget = RestoreTargetFrom(NativeFocus.GetForegroundWindow());
         SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) & ~WS_EX_NOACTIVATE);
         NativeFocus.SetForeground(h);
         Activate();   // now allowed (flag cleared) — ensures WPF activates the window
@@ -128,9 +122,7 @@ public partial class CompletionPopup : Window
         // the foreground (another app holds the lock): then no Deactivated will come to re-arm the flag,
         // so re-arm it here and leave the card calm.
         _focusedForKeyboard = NativeFocus.GetForegroundWindow() == h;
-        if (_focusedForKeyboard)
-            _suppressFocusRestore = false;   // KeepFocusOnClose was about the old target; this one is fresh
-        else
+        if (!_focusedForKeyboard)
             SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
         Actions.Opacity = 1;
         Keyboard.Focus(DismissX);   // Deactivated re-arms NOACTIVATE on blur
