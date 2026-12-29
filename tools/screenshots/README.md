@@ -22,7 +22,7 @@ loudly if any of them moved. The `CustomSoundStore` patch also keeps the name of
 the Settings shot; the fixture puts a short tone in the copy's slot under a made-up name instead.
 
 The Schedule rows sort by when each alarm rings next, so their order depends on the day and hour the
-rig runs. After a re-shoot, check that the `schedule.png` alt text in the main README still lists them
+rig runs. After a re-shoot, check that the `schedule.png` alt text in `docs/using-tidsro.md` still lists them
 in the order the image shows.
 
 Shoots `week.png`, `schedule.png`, `alarm-dialog.png` and `settings.png`. `main-window.png` and

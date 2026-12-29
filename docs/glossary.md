@@ -23,7 +23,7 @@ Decisions behind the design live in [`adr/`](adr/).
 | Term | Meaning | Also called | In code |
 |------|---------|-------------|---------|
 | **Card** | The quiet box in the bottom-right corner when a timer fires. It never steals focus, and several cards stack upward. | Alert (tray menu: "Focus latest alert"), popup | `CompletionPopup`, `PopupViewModel` |
-| **Heads-up** | A close-only card 5 minutes before an alarm that has "Warn me 5 minutes before" on. It closes itself when the alarm fires, or when that occurrence will no longer ring (skipped, switched off, deleted or moved by an edit). | Pre-alarm warning (README), warning | `WarnBefore`, `SchedulerService.Warning`, `WarningSent` |
+| **Heads-up** | A close-only card 5 minutes before an alarm that has "Warn me 5 minutes before" on. It closes itself when the alarm fires, or when that occurrence will no longer ring (skipped, switched off, deleted or moved by an edit). | Pre-alarm warning, warning | `WarnBefore`, `SchedulerService.Warning`, `WarningSent` |
 | **+5** | The card button that arms a new 5-minute countdown. | Snooze (code only; the UI never says it) | `ShowSnooze` |
 | **Restart** | The card button that runs a finished countdown again at its original duration. | | `OriginalDuration` |
 | **Dismiss** | Closes a card. | | |
