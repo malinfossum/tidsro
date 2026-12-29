@@ -1089,6 +1089,19 @@ public class TimetableLayoutTests
 
     // ---- Two blocks in one band ----------------------------------------------------------
 
+    [Fact]
+    public void Only_a_band_that_continues_a_block_joins_the_one_above()
+    {
+        // Lecture 10:00-11:00, then Lab 11:00-12:00 in the same lane: two bars, not one long one.
+        var week = TimetableLayout.Build(
+            new[] { Block(10, 0, 660, Weekdays.Mon, "Lecture"), Block(11, 0, 720, Weekdays.Mon, "Lab") }, At(5, 8, 0));
+
+        Assert.False(Band(week, 10, 0).Lanes[0].ContinuesAbove);
+        Assert.True(Band(week, 10, 30).Lanes[0].ContinuesAbove);
+        Assert.False(Band(week, 11, 0).Lanes[0].ContinuesAbove);
+        Assert.True(Band(week, 11, 30).Lanes[0].ContinuesAbove);
+    }
+
     private static TimetableCell Band(TimetableWeek week, int hour, int minute) =>
         week.Rows.Single(r => r.Slot.Hour == hour && r.Slot.Minute == minute).Cells[0];
 

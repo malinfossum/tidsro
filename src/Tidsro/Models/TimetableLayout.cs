@@ -126,6 +126,11 @@ public sealed record TimetableLane(IReadOnlyList<TimetableEntry> Entries, bool I
     /// after it had started, which shipped in v2.4.0.</para></summary>
     public IReadOnlyList<TimetableEntry> Bars => Entries.Where(e => e.IsBlock).ToList();
 
+    /// <summary>True when a block reaches into this band from the one above, so the two draw as one
+    /// bar. False where a block starts: two blocks back to back share a lane, and a bar without a
+    /// break between them would read as one long block.</summary>
+    public bool ContinuesAbove => Entries.Any(e => e.Role is SegmentRole.Middle or SegmentRole.End);
+
     /// <summary>What this band draws content for, and therefore what a screen reader reaches. A
     /// block's middle and end segments are excluded: they are the same alarm passing through, and
     /// announcing them would read a three-row block out three times over.</summary>

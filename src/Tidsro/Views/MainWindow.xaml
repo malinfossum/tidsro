@@ -143,8 +143,8 @@
       <Setter Property="ItemTemplate">
         <Setter.Value>
           <DataTemplate>
-            <!-- This Border is the block's bar AND the thing that holds the lane's column open when
-                 the band is empty. It has no automation peer, which is what lets a continuation band
+            <!-- The Border is the block's bar, and the Grid holds the lane's column open when the band
+                 is empty. Neither has an automation peer, which is what lets a continuation band
                  draw an unbroken bar while announcing nothing: Announced excludes a block's middle
                  and end segments, so the ItemsControl inside has no items there and collapses out of
                  the tree. A three-hour block is therefore one bar and one announcement, not three.
@@ -152,9 +152,8 @@
                  The bar never animates when it becomes current, in keeping with the app's
                  reduced-motion posture, and the color is never the only signal: the entry's
                  accessible name carries the range, and the row's gutter carries the time. -->
-            <!-- One pixel up, over the row's hairline, or the line would cut the bar at every row. The
-                 padding gives the pixel back, so the text stays centered. -->
-            <Border Margin="1,-1,1,0" MinHeight="18" Padding="0,1,0,0">
+            <Grid Margin="1,0" MinHeight="18">
+              <Border HorizontalAlignment="Left">
               <Border.Style>
                 <Style TargetType="Border">
                   <!-- A left stripe, not a fill. A filled bar would put the label on brass and blow
@@ -163,7 +162,13 @@
                        against. Transparent by default so an instant draws no bar at all. -->
                   <Setter Property="BorderThickness" Value="3,0,0,0"/>
                   <Setter Property="BorderBrush" Value="Transparent"/>
+                  <!-- A gap above the bar where a block starts, so two blocks back to back stay two. -->
+                  <Setter Property="Margin" Value="0,3,0,0"/>
                   <Style.Triggers>
+                    <!-- One pixel up, over the row's hairline, or the line would cut the bar. -->
+                    <DataTrigger Binding="{Binding ContinuesAbove}" Value="True">
+                      <Setter Property="Margin" Value="0,-1,0,0"/>
+                    </DataTrigger>
                     <DataTrigger Value="Block">
                       <DataTrigger.Binding>
                         <MultiBinding Converter="{StaticResource LaneBarState}">
@@ -191,8 +196,10 @@
                   </Style.Triggers>
                 </Style>
               </Border.Style>
-              <ItemsControl Style="{StaticResource TimetableCell}" ItemsSource="{Binding Announced}" VerticalAlignment="Center"/>
-            </Border>
+              </Border>
+              <!-- Beside the 3 px bar, not inside it, so the gap above never moves the text. -->
+              <ItemsControl Margin="3,0,0,0" Style="{StaticResource TimetableCell}" ItemsSource="{Binding Announced}"/>
+            </Grid>
           </DataTemplate>
         </Setter.Value>
       </Setter>
