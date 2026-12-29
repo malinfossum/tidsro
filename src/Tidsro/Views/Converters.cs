@@ -162,8 +162,8 @@ public sealed class WidthToWidenHintConverter : IMultiValueConverter
 /// <summary>What one piece of a lane's bar should look like: "None" for an instant, "Block" for a
 /// timetable block, "Now" for the block that is happening as you look at it.
 ///
-/// <para>A multi-value converter because the answer needs three things — the entry, whether its
-/// column is today, and the current minute — and only the last of those changes while the window is
+/// <para>A multi-value converter because the answer needs three things (the entry, whether its
+/// column is today, and the current minute) and only the last of those changes while the window is
 /// open. It carries no rule of its own: the decision is <see cref="TimetableLayout.IsCurrent"/>,
 /// which lives in the model where tests reach it. The brushes stay in XAML, keyed off the string this
 /// returns.</para></summary>

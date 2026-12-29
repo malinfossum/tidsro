@@ -39,9 +39,15 @@
            is what scrolls. Focusable is keyboard focus only - the peers, and the entries' accessible
            names that ride on them, are untouched. -->
       <Setter Property="Focusable" Value="False"/>
-      <!-- Centered in the row band, with the gutter label beside it. Top-aligned, every row read as
-           top-heavy: the text sat under the hairline with the rest of the band empty beneath it. -->
-      <Setter Property="VerticalAlignment" Value="Center"/>
+      <!-- Equal shares, the same split BarStack makes, so each label stands beside its own bar. Packed
+           at their natural height, the labels drifted next to a neighbor's bar in a tall row. Each one
+           centers itself in its share, which puts a lone label level with the gutter. -->
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="ItemsPanel">
+        <Setter.Value>
+          <ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate>
+        </Setter.Value>
+      </Setter>
       <Setter Property="ItemContainerStyle">
         <Setter.Value>
           <!-- The accessible name MUST live here, on the ContentPresenter. A Border at the root of
@@ -60,7 +66,7 @@
                  week drew five identical cards to say "every weekday", each stamped with a time the
                  gutter had already given. A Grid, not a horizontal StackPanel, so the label column
                  is constrained and TextTrimming has a width to trim against. -->
-            <StackPanel Margin="2,1,6,1" ToolTip="{Binding DisplayLabel}">
+            <StackPanel Margin="2,1,6,1" VerticalAlignment="Center" ToolTip="{Binding DisplayLabel}">
               <StackPanel.Style>
                 <Style TargetType="StackPanel">
                   <Style.Triggers>
