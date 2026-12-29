@@ -159,23 +159,21 @@ public sealed class WidthToWidenHintConverter : IMultiValueConverter
     public object[] ConvertBack(object v, Type[] t, object? p, CultureInfo c) => throw new NotSupportedException();
 }
 
-/// <summary>What a lane's bar should look like: "None" for a band holding only instants, "Block" for
-/// one a timetable block passes through, "Now" for the block that is happening as you look at it.
+/// <summary>What one piece of a lane's bar should look like: "None" for an instant, "Block" for a
+/// timetable block, "Now" for the block that is happening as you look at it.
 ///
-/// <para>A multi-value converter because the answer needs three things — the band's blocks, whether
-/// its column is today, and the current minute — and only the last of those changes while the window
-/// is open. It takes every block in the band rather than one: a block that ends where the next
-/// begins shares the band and the lane with it, and the single bar has to light for whichever of
-/// them is running. It carries no rule of its own: the decision is
-/// <see cref="TimetableLayout.IsCurrent(IEnumerable{TimetableEntry}, bool, int)"/>, which lives in
-/// the model where tests reach it. The brushes stay in XAML, keyed off the string this returns.</para></summary>
+/// <para>A multi-value converter because the answer needs three things (the entry, whether its
+/// column is today, and the current minute) and only the last of those changes while the window is
+/// open. It carries no rule of its own: the decision is <see cref="TimetableLayout.IsCurrent"/>,
+/// which lives in the model where tests reach it. The brushes stay in XAML, keyed off the string this
+/// returns.</para></summary>
 public sealed class LaneBarStateConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type t, object? p, CultureInfo c)
     {
-        if (values is not [IReadOnlyList<TimetableEntry> bars, bool isToday, int nowMinuteOfDay]
-            || bars.Count == 0) return "None";
-        return TimetableLayout.IsCurrent(bars, isToday, nowMinuteOfDay) ? "Now" : "Block";
+        if (values is not [TimetableEntry entry, bool isToday, int nowMinuteOfDay]
+            || !entry.IsBlock) return "None";
+        return TimetableLayout.IsCurrent(entry, isToday, nowMinuteOfDay) ? "Now" : "Block";
     }
 
     public object[] ConvertBack(object v, Type[] t, object? p, CultureInfo c) => throw new NotSupportedException();

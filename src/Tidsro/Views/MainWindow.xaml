@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+        xmlns:v="clr-namespace:Tidsro.Views"
         Title="Tidsro" Icon="pack://application:,,,/Assets/icons/tidsro.ico" Width="440" Height="600"
         MinWidth="380" MinHeight="480" ResizeMode="CanResize"
         Background="{StaticResource PageBg}" Foreground="{StaticResource Text}"
@@ -38,9 +39,16 @@
            is what scrolls. Focusable is keyboard focus only - the peers, and the entries' accessible
            names that ride on them, are untouched. -->
       <Setter Property="Focusable" Value="False"/>
-      <!-- Centered in the row band, with the gutter label beside it. Top-aligned, every row read as
-           top-heavy: the text sat under the hairline with the rest of the band empty beneath it. -->
-      <Setter Property="VerticalAlignment" Value="Center"/>
+      <!-- Equal shares, the same split BarStack makes, so each label stands beside its own bar. Packed
+           at their natural height, the labels drifted next to a neighbor's bar in a tall row. Each one
+           centers itself in its share, which puts a lone label level with the gutter unless
+           the cell also prints "+N more" below it. -->
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="ItemsPanel">
+        <Setter.Value>
+          <ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate>
+        </Setter.Value>
+      </Setter>
       <Setter Property="ItemContainerStyle">
         <Setter.Value>
           <!-- The accessible name MUST live here, on the ContentPresenter. A Border at the root of
@@ -59,7 +67,7 @@
                  week drew five identical cards to say "every weekday", each stamped with a time the
                  gutter had already given. A Grid, not a horizontal StackPanel, so the label column
                  is constrained and TextTrimming has a width to trim against. -->
-            <StackPanel Margin="2,1,6,1" ToolTip="{Binding DisplayLabel}">
+            <StackPanel Margin="2,1,6,1" VerticalAlignment="Center" ToolTip="{Binding DisplayLabel}">
               <StackPanel.Style>
                 <Style TargetType="StackPanel">
                   <Style.Triggers>
@@ -116,10 +124,59 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- One piece of a block's bar. A left stripe, not a fill: a filled bar would put the label on
+         brass and blow the text contrast the palette was chosen for. A stripe reads as one continuous
+         edge down the block's run and leaves the text on the surface it was designed against.
+         Transparent by default, so an instant holds its share and draws nothing in it.
+
+         The bar never animates when it becomes current, in keeping with the app's reduced-motion
+         posture, and the color is never the only signal: the entry's accessible name carries the
+         range, and the row's gutter carries the time. -->
+    <Style x:Key="TimetableBar" TargetType="Border">
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="BorderThickness" Value="3,0,0,0"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <!-- A gap above the bar where a block starts, so two blocks back to back stay two. -->
+      <Setter Property="Margin" Value="0,3,0,0"/>
+      <Style.Triggers>
+        <!-- One pixel up, over the row's hairline, or the line would cut the bar. -->
+        <DataTrigger Binding="{Binding ContinuesAbove}" Value="True">
+          <Setter Property="Margin" Value="0,-1,0,0"/>
+        </DataTrigger>
+        <!-- Below the tail: the 6 px it shows inside the row, then the same 3 px gap. -->
+        <DataTrigger Binding="{Binding FollowsTail}" Value="True">
+          <Setter Property="Margin" Value="0,9,0,0"/>
+        </DataTrigger>
+        <DataTrigger Value="Block">
+          <DataTrigger.Binding>
+            <MultiBinding Converter="{StaticResource LaneBarState}">
+              <Binding Path="Entry"/>
+              <Binding Path="IsToday"/>
+              <Binding Path="DataContext.Timetable.NowMinuteOfDay"
+                       RelativeSource="{RelativeSource AncestorType=Window}"/>
+            </MultiBinding>
+          </DataTrigger.Binding>
+          <!-- BorderControl, the warm graphite that already clears 3:1 against these surfaces - a
+               filled bar is a non-text element and has to. -->
+          <Setter Property="BorderBrush" Value="{StaticResource BorderControl}"/>
+        </DataTrigger>
+        <DataTrigger Value="Now">
+          <DataTrigger.Binding>
+            <MultiBinding Converter="{StaticResource LaneBarState}">
+              <Binding Path="Entry"/>
+              <Binding Path="IsToday"/>
+              <Binding Path="DataContext.Timetable.NowMinuteOfDay"
+                       RelativeSource="{RelativeSource AncestorType=Window}"/>
+            </MultiBinding>
+          </DataTrigger.Binding>
+          <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
     <!-- The lane strip inside one cell: one column per lane the day draws, left to right, so a
          block's bar keeps the same width down its whole run instead of widening wherever its
          neighbor happens to be absent. A UniformGrid skips a collapsed child and closes the gap,
-         so each lane sits in its own Border - the same no-automation-peer trick the day columns use.
+         so each lane sits in its own Grid - the same no-automation-peer trick the day columns use.
 
          This control is the one automation cost of lanes: an occupied cell now carries a nameless
          list peer around its named entries. An EMPTY cell carries none, because Build hands it no
@@ -133,7 +190,8 @@
         </Trigger>
       </Style.Triggers>
       <Setter Property="Focusable" Value="False"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
+      <!-- Stretch, so each bar fills its row and meets the next one. The entries center themselves. -->
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
       <Setter Property="ItemsPanel">
         <Setter.Value>
           <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
@@ -142,54 +200,21 @@
       <Setter Property="ItemTemplate">
         <Setter.Value>
           <DataTemplate>
-            <!-- This Border is the block's bar AND the thing that holds the lane's column open when
-                 the band is empty. It has no automation peer, which is what lets a continuation band
+            <!-- The Grid holds the lane's column open when the band is empty, and the bars paint its
+                 left edge. None of it has an automation peer, which is what lets a continuation band
                  draw an unbroken bar while announcing nothing: Announced excludes a block's middle
-                 and end segments, so the ItemsControl inside has no items there and collapses out of
-                 the tree. A three-hour block is therefore one bar and one announcement, not three.
-
-                 The bar never animates when it becomes current, in keeping with the app's
-                 reduced-motion posture, and the color is never the only signal: the entry's
-                 accessible name carries the range, and the row's gutter carries the time. -->
-            <Border Margin="1,0" MinHeight="18" Padding="0">
-              <Border.Style>
-                <Style TargetType="Border">
-                  <!-- A left stripe, not a fill. A filled bar would put the label on brass and blow
-                       the text contrast the palette was chosen for; a stripe reads as one continuous
-                       edge down the block's run and leaves the text on the surface it was designed
-                       against. Transparent by default so an instant draws no bar at all. -->
-                  <Setter Property="BorderThickness" Value="3,0,0,0"/>
-                  <Setter Property="BorderBrush" Value="Transparent"/>
-                  <Style.Triggers>
-                    <DataTrigger Value="Block">
-                      <DataTrigger.Binding>
-                        <MultiBinding Converter="{StaticResource LaneBarState}">
-                          <Binding Path="Bars"/>
-                          <Binding Path="IsToday"/>
-                          <Binding Path="DataContext.Timetable.NowMinuteOfDay"
-                                   RelativeSource="{RelativeSource AncestorType=Window}"/>
-                        </MultiBinding>
-                      </DataTrigger.Binding>
-                      <!-- BorderControl, the warm graphite that already clears 3:1 against these
-                           surfaces - a filled bar is a non-text element and has to. -->
-                      <Setter Property="BorderBrush" Value="{StaticResource BorderControl}"/>
-                    </DataTrigger>
-                    <DataTrigger Value="Now">
-                      <DataTrigger.Binding>
-                        <MultiBinding Converter="{StaticResource LaneBarState}">
-                          <Binding Path="Bars"/>
-                          <Binding Path="IsToday"/>
-                          <Binding Path="DataContext.Timetable.NowMinuteOfDay"
-                                   RelativeSource="{RelativeSource AncestorType=Window}"/>
-                        </MultiBinding>
-                      </DataTrigger.Binding>
-                      <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </Border.Style>
-              <ItemsControl Style="{StaticResource TimetableCell}" ItemsSource="{Binding Announced}"/>
-            </Border>
+                 and end segments, so the labels' ItemsControl has no items there and collapses out
+                 of the tree. A three-hour block is therefore one bar and one announcement, not three. -->
+            <Grid Margin="1,0" MinHeight="18">
+              <!-- Equal shares, top to bottom, so each piece stands beside its own label. -->
+              <v:BarStack HorizontalAlignment="Left" BarStyle="{StaticResource TimetableBar}" Bars="{Binding Bars}"/>
+              <!-- A block that ends in a half hour something else starts in: a stub over the gap the
+                   first piece leaves. Short, because its label is further up. -->
+              <Border DataContext="{Binding Tail}" Style="{StaticResource TimetableBar}"
+                      VerticalAlignment="Top" Height="7"/>
+              <!-- Beside the 3 px bar, not inside it, so the gap above never moves the text. -->
+              <ItemsControl Margin="3,0,0,0" Style="{StaticResource TimetableCell}" ItemsSource="{Binding Announced}"/>
+            </Grid>
           </DataTemplate>
         </Setter.Value>
       </Setter>
@@ -942,8 +967,11 @@
                        an empty half hour draws nothing, and an even rhythm is what makes the panel
                        read as a timetable. MinHeight rather than Height so a half hour holding two
                        alarms still grows - and it grows across the whole width, so the gutter stays
-                       in line. -->
-                  <Border BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0">
+                       in line.
+
+                       Snapped, for the hairline and the bars inside: a row can start on a fraction
+                       of a pixel, which leaves a faint seam where one bar meets the next. -->
+                  <Border BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" SnapsToDevicePixels="True">
                   <Grid MinHeight="34">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="Auto" SharedSizeGroup="TimetableGutter"/>
@@ -974,16 +1002,16 @@
                          survive on its own: it skips a collapsed child and closes the gap. That is
                          also exactly how the weekend is dropped, deliberately, below. -->
                     <UniformGrid Grid.Column="1" Rows="1">
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[0].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[0].OverflowText}" Visibility="{Binding Cells[0].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[1].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[1].OverflowText}" Visibility="{Binding Cells[1].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[2].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[2].OverflowText}" Visibility="{Binding Cells[2].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[3].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[3].OverflowText}" Visibility="{Binding Cells[3].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[4].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[4].OverflowText}" Visibility="{Binding Cells[4].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[0].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[0].OverflowText}" Visibility="{Binding Cells[0].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[1].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[1].OverflowText}" Visibility="{Binding Cells[1].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[2].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[2].OverflowText}" Visibility="{Binding Cells[2].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[3].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[3].OverflowText}" Visibility="{Binding Cells[3].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[4].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[4].OverflowText}" Visibility="{Binding Cells[4].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
                       <!-- Saturday and Sunday, dropped as a pair on a week with a free weekend. The
                            week decides it once (HidesWeekend) and every row reads the same answer,
                            so no row can end up a column wider than its neighbors. -->
-                      <Border Visibility="{Binding DataContext.Timetable.Week.HidesWeekend, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToCollapsed}}"><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[5].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[5].OverflowText}" Visibility="{Binding Cells[5].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border Visibility="{Binding DataContext.Timetable.Week.HidesWeekend, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToCollapsed}}"><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[6].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[6].OverflowText}" Visibility="{Binding Cells[6].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
+                      <Border Visibility="{Binding DataContext.Timetable.Week.HidesWeekend, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToCollapsed}}"><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[5].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[5].OverflowText}" Visibility="{Binding Cells[5].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border Visibility="{Binding DataContext.Timetable.Week.HidesWeekend, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToCollapsed}}"><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[6].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[6].OverflowText}" Visibility="{Binding Cells[6].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
                     </UniformGrid>
                   </Grid>
                   </Border>
