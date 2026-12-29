@@ -74,7 +74,7 @@ If the PC was asleep or Tidsro wasn't running when an alarm's time passed, the a
 The **Week** tab lays your repeating alarms out as a timetable. It is read-only: alarms are added and edited on the Schedule.
 
 <p align="center">
-  <img src="screenshots/week.png" alt="The Week tab: five columns from Monday to Friday with Thursday marked as today by a gold dot and gold heading, rows of repeating alarms from 07:30 Morning walk downwards with their times in a left-hand gutter. A Lecture block on Monday, Wednesday and Friday and a Focus block on Tuesday and Thursday each run as a vertical stripe down the rows they cover; on Tuesday a Lab sits beside the Focus block in its own lane, and Thursday's block is marked in gold as the one happening now." width="560"><br>
+  <img src="screenshots/week.png" alt="The Week tab: five columns from Monday to Friday with today marked by a gold dot and gold heading, rows of repeating alarms from 07:30 Morning walk downwards with their times in a left-hand gutter. A Lecture block on Monday, Wednesday and Friday and a Focus block on Tuesday and Thursday each run as a vertical stripe down the rows they cover; on Tuesday a Lab sits beside the Focus block in its own lane." width="560"><br>
   <em>The Week tab: blocks drawn at their length, and no columns spent on a free weekend.</em>
 </p>
 

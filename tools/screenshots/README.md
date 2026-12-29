@@ -25,7 +25,11 @@ The Schedule rows sort by when each alarm rings next, so their order depends on 
 rig runs. After a re-shoot, check that the `schedule.png` alt text in `docs/using-tidsro.md` still lists them
 in the order the image shows.
 
-Shoots `week.png`, `schedule.png`, `alarm-dialog.png` and `settings.png`. `main-window.png` and
+`week.png` depends on the day and hour too. The rig skips it on a weekend, when the grid gets two more
+columns and no longer fits. Shoot it outside 10:00–12:30, or the block that is running then is drawn in
+gold and the alt text has to say so, in both the main README and `docs/using-tidsro.md`. The alt text names no weekday as today, so it holds on any weekday.
+
+Shoots `week.png` (weekdays only), `schedule.png`, `alarm-dialog.png` and `settings.png`. `main-window.png` and
 `completion-card.png` are still hand-shot. They need a live countdown and a fired card, which this
 doesn't drive yet.
 

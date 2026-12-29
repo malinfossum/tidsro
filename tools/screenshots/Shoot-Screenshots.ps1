@@ -359,9 +359,10 @@ function Get-WeekShot {
     # (TimetableLayout.RequiredGridWidth) and draws the agenda below that, which at the old 900
     # is what this shot would now capture. 1100 clears the 1044 flip point with room to spare, so
     # a font change that widens the gutter cannot silently turn the README shot into the agenda.
-    Write-Fixture -Plan $WeekPlan -Tab 2 -Width 1100 -Height 575
+    Write-Fixture -Plan $WeekPlan -Tab 2 -Width 1100 -Height 640
     $proc, $root = Start-Shoot
     try {
+        Assert-NoScroll $root 'week.png'
         Save-WindowImage -Handle $proc.MainWindowHandle -Out (Join-Path $OutDir 'week.png') -IncludeChrome
     } finally { Stop-Shoot $proc }
 }
@@ -421,7 +422,12 @@ $runBefore = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\
 
 Build-ShootCopy
 Write-Host 'shooting...'
-Get-WeekShot
+# On a weekend the grid gets two more columns, no longer fits, and the app draws the agenda instead.
+if ((Get-Date).DayOfWeek -in 'Saturday', 'Sunday') {
+    Write-Warning 'week.png skipped: shoot it on a weekday.'
+} else {
+    Get-WeekShot
+}
 Get-ScheduleAndDialogShots
 
 # The rig is meant to be provably harmless to a running install. Say so rather than assume it.
