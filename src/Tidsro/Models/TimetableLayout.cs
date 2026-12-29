@@ -127,9 +127,13 @@ public sealed record TimetableLane(IReadOnlyList<TimetableEntry> Entries, bool I
     public IReadOnlyList<TimetableEntry> Bars => Entries.Where(e => e.IsBlock).ToList();
 
     /// <summary>True when a block reaches into this band from the one above, so the two draw as one
-    /// bar. False where a block starts: two blocks back to back share a lane, and a bar without a
-    /// break between them would read as one long block.</summary>
+    /// bar. Where it is false the bar starts below a gap: two blocks back to back share a lane, and
+    /// a bar without a break between them would read as one long block.</summary>
     public bool ContinuesAbove => Entries.Any(e => e.Role is SegmentRole.Middle or SegmentRole.End);
+
+    /// <summary>True when one block gives way to the next inside this half hour. The band has one bar
+    /// for both, so the break between them has to be cut into it.</summary>
+    public bool HandsOver => Bars.Count > 1;
 
     /// <summary>What this band draws content for, and therefore what a screen reader reaches. A
     /// block's middle and end segments are excluded: they are the same alarm passing through, and

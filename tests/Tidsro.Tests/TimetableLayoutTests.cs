@@ -1118,6 +1118,14 @@ public class TimetableLayoutTests
     }
 
     [Fact]
+    public void Only_a_band_where_one_block_gives_way_to_another_hands_over()
+    {
+        Assert.False(Band(BackToBack(), 7, 30).Lanes[0].HandsOver);
+        Assert.True(Band(BackToBack(), 8, 0).Lanes[0].HandsOver);
+        Assert.False(Band(BackToBack(), 8, 30).Lanes[0].HandsOver);
+    }
+
+    [Fact]
     public void A_band_is_current_for_whichever_of_its_blocks_is_running()
     {
         // At 08:20 the first block has finished and the second has begun in the same band. The band

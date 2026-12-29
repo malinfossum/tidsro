@@ -119,7 +119,7 @@
     <!-- The lane strip inside one cell: one column per lane the day draws, left to right, so a
          block's bar keeps the same width down its whole run instead of widening wherever its
          neighbor happens to be absent. A UniformGrid skips a collapsed child and closes the gap,
-         so each lane sits in its own Border - the same no-automation-peer trick the day columns use.
+         so each lane sits in its own Grid - the same no-automation-peer trick the day columns use.
 
          This control is the one automation cost of lanes: an occupied cell now carries a nameless
          list peer around its named entries. An EMPTY cell carries none, because Build hands it no
@@ -197,6 +197,11 @@
                 </Style>
               </Border.Style>
               </Border>
+              <!-- The break between two blocks that change over inside this half hour: a notch in the
+                   page's own color, as tall as the gap a block start gets on a row of its own. -->
+              <Border Width="3" Height="4" HorizontalAlignment="Left" VerticalAlignment="Center"
+                      Background="{StaticResource PageBg}"
+                      Visibility="{Binding HandsOver, Converter={StaticResource BoolToVisible}}"/>
               <!-- Beside the 3 px bar, not inside it, so the gap above never moves the text. -->
               <ItemsControl Margin="3,0,0,0" Style="{StaticResource TimetableCell}" ItemsSource="{Binding Announced}"/>
             </Grid>
