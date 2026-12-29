@@ -422,7 +422,12 @@ $runBefore = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\
 
 Build-ShootCopy
 Write-Host 'shooting...'
-Get-WeekShot
+# On a weekend the grid gets two more columns, no longer fits, and the app draws the agenda instead.
+if ((Get-Date).DayOfWeek -in 'Saturday', 'Sunday') {
+    Write-Warning 'week.png skipped: shoot it on a weekday.'
+} else {
+    Get-WeekShot
+}
 Get-ScheduleAndDialogShots
 
 # The rig is meant to be provably harmless to a running install. Say so rather than assume it.
