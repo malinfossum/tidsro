@@ -23,7 +23,8 @@ the Settings shot; the fixture puts a short tone in the copy's slot under a made
 
 The Schedule rows sort by when each alarm rings next, so their order depends on the day and hour the
 rig runs. After a re-shoot, check that the `schedule.png` alt text in `docs/using-tidsro.md` still lists them
-in the order the image shows.
+in the order the image shows. The `week.png` alt text
+names no weekday as today, because that depends on the day too.
 
 Shoots `week.png`, `schedule.png`, `alarm-dialog.png` and `settings.png`. `main-window.png` and
 `completion-card.png` are still hand-shot. They need a live countdown and a fired card, which this
