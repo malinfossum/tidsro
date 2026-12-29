@@ -133,7 +133,8 @@
         </Trigger>
       </Style.Triggers>
       <Setter Property="Focusable" Value="False"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
+      <!-- Stretch, so each bar fills its row and meets the next one. The entries center themselves. -->
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
       <Setter Property="ItemsPanel">
         <Setter.Value>
           <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
@@ -151,7 +152,9 @@
                  The bar never animates when it becomes current, in keeping with the app's
                  reduced-motion posture, and the color is never the only signal: the entry's
                  accessible name carries the range, and the row's gutter carries the time. -->
-            <Border Margin="1,0" MinHeight="18" Padding="0">
+            <!-- One pixel up, over the row's hairline, or the line would cut the bar at every row. The
+                 padding gives the pixel back, so the text stays centered. -->
+            <Border Margin="1,-1,1,0" MinHeight="18" Padding="0,1,0,0">
               <Border.Style>
                 <Style TargetType="Border">
                   <!-- A left stripe, not a fill. A filled bar would put the label on brass and blow
@@ -188,7 +191,7 @@
                   </Style.Triggers>
                 </Style>
               </Border.Style>
-              <ItemsControl Style="{StaticResource TimetableCell}" ItemsSource="{Binding Announced}"/>
+              <ItemsControl Style="{StaticResource TimetableCell}" ItemsSource="{Binding Announced}" VerticalAlignment="Center"/>
             </Border>
           </DataTemplate>
         </Setter.Value>
@@ -942,8 +945,11 @@
                        an empty half hour draws nothing, and an even rhythm is what makes the panel
                        read as a timetable. MinHeight rather than Height so a half hour holding two
                        alarms still grows - and it grows across the whole width, so the gutter stays
-                       in line. -->
-                  <Border BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0">
+                       in line.
+
+                       Snapped, for the hairline and the bars inside: a row can start on a fraction
+                       of a pixel, which leaves a faint seam where one bar meets the next. -->
+                  <Border BorderBrush="{StaticResource Border}" BorderThickness="0,1,0,0" SnapsToDevicePixels="True">
                   <Grid MinHeight="34">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="Auto" SharedSizeGroup="TimetableGutter"/>
@@ -974,16 +980,16 @@
                          survive on its own: it skips a collapsed child and closes the gap. That is
                          also exactly how the weekend is dropped, deliberately, below. -->
                     <UniformGrid Grid.Column="1" Rows="1">
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[0].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[0].OverflowText}" Visibility="{Binding Cells[0].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[1].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[1].OverflowText}" Visibility="{Binding Cells[1].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[2].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[2].OverflowText}" Visibility="{Binding Cells[2].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[3].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[3].OverflowText}" Visibility="{Binding Cells[3].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[4].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[4].OverflowText}" Visibility="{Binding Cells[4].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[0].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[0].OverflowText}" Visibility="{Binding Cells[0].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[1].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[1].OverflowText}" Visibility="{Binding Cells[1].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[2].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[2].OverflowText}" Visibility="{Binding Cells[2].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[3].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[3].OverflowText}" Visibility="{Binding Cells[3].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[4].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[4].OverflowText}" Visibility="{Binding Cells[4].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
                       <!-- Saturday and Sunday, dropped as a pair on a week with a free weekend. The
                            week decides it once (HidesWeekend) and every row reads the same answer,
                            so no row can end up a column wider than its neighbors. -->
-                      <Border Visibility="{Binding DataContext.Timetable.Week.HidesWeekend, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToCollapsed}}"><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[5].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[5].OverflowText}" Visibility="{Binding Cells[5].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
-                      <Border Visibility="{Binding DataContext.Timetable.Week.HidesWeekend, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToCollapsed}}"><StackPanel><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[6].Lanes}"/><TextBlock Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[6].OverflowText}" Visibility="{Binding Cells[6].HasOverflow, Converter={StaticResource BoolToVisible}}"/></StackPanel></Border>
+                      <Border Visibility="{Binding DataContext.Timetable.Week.HidesWeekend, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToCollapsed}}"><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[5].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[5].OverflowText}" Visibility="{Binding Cells[5].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
+                      <Border Visibility="{Binding DataContext.Timetable.Week.HidesWeekend, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToCollapsed}}"><Grid RowDefinitions="*,Auto"><ItemsControl Style="{StaticResource TimetableLanes}" ItemsSource="{Binding Cells[6].Lanes}"/><TextBlock Grid.Row="1" Style="{StaticResource TimetableOverflow}" Text="{Binding Cells[6].OverflowText}" Visibility="{Binding Cells[6].HasOverflow, Converter={StaticResource BoolToVisible}}"/></Grid></Border>
                     </UniformGrid>
                   </Grid>
                   </Border>
