@@ -28,45 +28,41 @@ public class LaneBarStateConverterTests
         return week.Rows.Single(r => r.Slot.Hour == 8 && r.Slot.Minute == 0).Cells[0].Lanes[0];
     }
 
-    private static object Convert(TimetableLane lane, bool isToday, int now) =>
+    private static object Convert(TimetableBar bar, bool isToday, int now) =>
         new LaneBarStateConverter().Convert(
-            new object[] { lane.Bars, isToday, now }, typeof(string), null, CultureInfo.InvariantCulture);
+            new object[] { bar.Entry, isToday, now }, typeof(string), null, CultureInfo.InvariantCulture);
 
     [Fact]
-    public void The_band_lights_for_the_block_that_has_just_begun()
+    public void Only_the_block_that_has_just_begun_lights()
     {
         // 08:20: the first block has finished and the second has started, both in this band.
-        Assert.Equal("Now", Convert(BackToBackBand(), isToday: true, 500));
+        Assert.Equal("Block", Convert(BackToBackBand().Tail!, isToday: true, 500));
+        Assert.Equal("Now", Convert(BackToBackBand().Bars[0], isToday: true, 500));
     }
 
     [Fact]
-    public void The_band_lights_for_the_block_that_is_about_to_finish()
+    public void Only_the_block_that_is_about_to_finish_lights()
     {
-        Assert.Equal("Now", Convert(BackToBackBand(), isToday: true, 499));
-    }
-
-    [Fact]
-    public void A_band_whose_blocks_have_all_finished_draws_a_plain_bar()
-    {
-        Assert.Equal("Block", Convert(BackToBackBand(), isToday: true, 575));
+        Assert.Equal("Now", Convert(BackToBackBand().Tail!, isToday: true, 499));
+        Assert.Equal("Block", Convert(BackToBackBand().Bars[0], isToday: true, 499));
     }
 
     [Fact]
     public void Another_day_never_lights()
     {
-        Assert.Equal("Block", Convert(BackToBackBand(), isToday: false, 500));
+        Assert.Equal("Block", Convert(BackToBackBand().Bars[0], isToday: false, 500));
     }
 
     [Fact]
-    public void A_band_with_no_block_in_it_draws_nothing()
+    public void An_instant_draws_nothing()
     {
         var week = TimetableLayout.Build(
             new[] { new TimerItem { Label = "Stretch", TriggerType = TriggerType.Recurring,
                                     RecurringDays = Weekdays.Mon, EndsAt = At(9, 0) } },
             At(8, 0));
-        var band = week.Rows.Single(r => r.Slot.Hour == 9 && r.Slot.Minute == 0).Cells[0].Lanes[0];
+        var lane = week.Rows.Single(r => r.Slot.Hour == 9 && r.Slot.Minute == 0).Cells[0].Lanes[0];
 
-        Assert.Equal("None", Convert(band, isToday: true, 540));
+        Assert.Equal("None", Convert(lane.Bars.Single(), isToday: true, 540));
     }
 
     [Fact]

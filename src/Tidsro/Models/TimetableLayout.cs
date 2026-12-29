@@ -112,28 +112,42 @@ public sealed record TimetableDay(
     public bool IsFreeToday => IsToday && Entries.Count == 0;
 }
 
+/// <summary>One entry's share of the bar a lane draws down a band. Each block has a piece of its own,
+/// so a half hour where one block gives way to the next can light the one that is running and leave
+/// the other plain. An instant holds a share too and draws nothing in it.</summary>
+public sealed record TimetableBar(TimetableEntry Entry, bool IsToday, bool FollowsTail = false)
+{
+    /// <summary>True when the block reaches in from the band above, so the two pieces draw as one
+    /// bar. Where it is false the piece starts below a gap: two blocks back to back share a lane, and
+    /// a bar without a break between them would read as one long block.</summary>
+    public bool ContinuesAbove => Entry.Role is SegmentRole.Middle or SegmentRole.End;
+}
+
 /// <summary>One lane of one cell: what this band holds in one column of the day. Usually one entry,
 /// occasionally two (09:00 and 09:15 share a band without overlapping), often none.</summary>
 public sealed record TimetableLane(IReadOnlyList<TimetableEntry> Entries, bool IsToday)
 {
-    /// <summary>The blocks whose bar this band draws. A continuation band has one of these and
-    /// nothing in <see cref="Announced"/>: the bar is painted by the lane's own Border, which has no
-    /// automation peer, so a three-hour block is drawn as one unbroken bar and announced once.
-    ///
-    /// <para>Usually one. Two when a block ends and the next begins inside the same half hour — they
-    /// do not overlap, so they share a lane, and the one bar the band draws has to speak for both.
-    /// Taking the first of them instead left a block's opening band unlit for up to half an hour
-    /// after it had started, which shipped in v2.4.0.</para></summary>
-    public IReadOnlyList<TimetableEntry> Bars => Entries.Where(e => e.IsBlock).ToList();
+    /// <summary>The end of a block that something else follows inside this half hour, or null. It is
+    /// kept apart from <see cref="Bars"/> because it has no label here: it draws as a short stub at
+    /// the top, and the rest of the band goes to what starts in it. Never more than one, and always
+    /// the first entry, since it began in an earlier band.</summary>
+    public TimetableBar? Tail =>
+        Entries.Count > 1 && Entries[0].Role is SegmentRole.End ? new TimetableBar(Entries[0], IsToday) : null;
 
-    /// <summary>True when a block reaches into this band from the one above, so the two draw as one
-    /// bar. Where it is false the bar starts below a gap: two blocks back to back share a lane, and
-    /// a bar without a break between them would read as one long block.</summary>
-    public bool ContinuesAbove => Entries.Any(e => e.Role is SegmentRole.Middle or SegmentRole.End);
-
-    /// <summary>True when one block gives way to the next inside this half hour. The band has one bar
-    /// for both, so the break between them has to be cut into it.</summary>
-    public bool HandsOver => Bars.Count > 1;
+    /// <summary>The pieces that share the band, top to bottom. With a tail above them they match
+    /// <see cref="Announced"/> one for one, which is what puts each label beside its own piece. A
+    /// block passing through has one of these and nothing announced, so a three-hour block is drawn
+    /// as one unbroken bar and read out once.</summary>
+    public IReadOnlyList<TimetableBar> Bars
+    {
+        get
+        {
+            var hasTail = Tail is not null;
+            return Entries.Skip(hasTail ? 1 : 0)
+                .Select((entry, i) => new TimetableBar(entry, IsToday, FollowsTail: hasTail && i == 0))
+                .ToList();
+        }
+    }
 
     /// <summary>What this band draws content for, and therefore what a screen reader reaches. A
     /// block's middle and end segments are excluded: they are the same alarm passing through, and
@@ -542,11 +556,6 @@ public static class TimetableLayout
         var start = entry.Hour * 60 + entry.Minute;
         return nowMinuteOfDay >= start && nowMinuteOfDay < end;
     }
-
-    /// <summary>Whether any of a band's blocks is happening now — what a lane's single bar answers,
-    /// since it draws for every block in the band rather than for one of them.</summary>
-    public static bool IsCurrent(IEnumerable<TimetableEntry>? entries, bool isToday, int nowMinuteOfDay) =>
-        entries is not null && entries.Any(e => IsCurrent(e, isToday, nowMinuteOfDay));
 
     /// <summary>Give each entry the lowest lane free at its start, walking in start order — so lane
     /// order is time order, which is also the order a screen reader announces them in. Returns how

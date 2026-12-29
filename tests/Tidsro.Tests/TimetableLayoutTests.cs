@@ -1089,65 +1089,99 @@ public class TimetableLayoutTests
 
     // ---- Two blocks in one band ----------------------------------------------------------
 
+    private static TimetableCell Band(TimetableWeek week, int hour, int minute) =>
+        week.Rows.Single(r => r.Slot.Hour == hour && r.Slot.Minute == minute).Cells[0];
+
+    private static TimetableLane Lane(int hour, int minute, params TimerItem[] alarms) =>
+        Band(TimetableLayout.Build(alarms, At(5, 8, 0)), hour, minute).Lanes[0];
+
     [Fact]
-    public void Only_a_band_that_continues_a_block_joins_the_one_above()
+    public void Only_a_bar_that_continues_a_block_joins_the_one_above()
     {
         // Lecture 10:00-11:00, then Lab 11:00-12:00 in the same lane: two bars, not one long one.
         var week = TimetableLayout.Build(
             new[] { Block(10, 0, 660, Weekdays.Mon, "Lecture"), Block(11, 0, 720, Weekdays.Mon, "Lab") }, At(5, 8, 0));
 
-        Assert.False(Band(week, 10, 0).Lanes[0].ContinuesAbove);
-        Assert.True(Band(week, 10, 30).Lanes[0].ContinuesAbove);
-        Assert.False(Band(week, 11, 0).Lanes[0].ContinuesAbove);
-        Assert.True(Band(week, 11, 30).Lanes[0].ContinuesAbove);
+        Assert.False(Band(week, 10, 0).Lanes[0].Bars.Single().ContinuesAbove);
+        Assert.True(Band(week, 10, 30).Lanes[0].Bars.Single().ContinuesAbove);
+        Assert.False(Band(week, 11, 0).Lanes[0].Bars.Single().ContinuesAbove);
+        Assert.True(Band(week, 11, 30).Lanes[0].Bars.Single().ContinuesAbove);
     }
 
-    private static TimetableCell Band(TimetableWeek week, int hour, int minute) =>
-        week.Rows.Single(r => r.Slot.Hour == hour && r.Slot.Minute == minute).Cells[0];
-
-    private static TimetableWeek BackToBack() => TimetableLayout.Build(
-        new[] { Block(7, 35, 500, Weekdays.Mon), Block(8, 20, 575, Weekdays.Mon, label: "Seminar") },
-        At(5, 8, 0));
+    // 07:35-08:20 and 08:20-09:35 never overlap, so they share one lane, and the 08:00 band holds
+    // the first block's end and the second's start.
+    private static TimetableLane BackToBack(int hour, int minute) => Lane(hour, minute,
+        Block(7, 35, 500, Weekdays.Mon), Block(8, 20, 575, Weekdays.Mon, label: "Seminar"));
 
     [Fact]
-    public void A_band_holding_two_blocks_names_both_of_them()
+    public void A_band_where_one_block_gives_way_to_another_draws_a_piece_for_each()
     {
-        // 07:35-08:20 and 08:20-09:35 never overlap, so they share one lane, and the 08:00 band
-        // holds the first block's end and the second's start.
-        Assert.Equal(new[] { "Lecture", "Seminar" }, Band(BackToBack(), 8, 0).Lanes[0].Bars.Select(b => b.Label));
-    }
+        var lane = BackToBack(8, 0);
 
-    [Fact]
-    public void Only_a_band_where_one_block_gives_way_to_another_hands_over()
-    {
-        Assert.False(Band(BackToBack(), 7, 30).Lanes[0].HandsOver);
-        Assert.True(Band(BackToBack(), 8, 0).Lanes[0].HandsOver);
-        Assert.False(Band(BackToBack(), 8, 30).Lanes[0].HandsOver);
+        Assert.Equal("Lecture", lane.Tail!.Entry.Label);
+        Assert.True(lane.Tail.ContinuesAbove);
+        var next = Assert.Single(lane.Bars);
+        Assert.Equal("Seminar", next.Entry.Label);
+        Assert.True(next.FollowsTail);
+        Assert.False(next.ContinuesAbove);
     }
 
     [Fact]
-    public void A_band_is_current_for_whichever_of_its_blocks_is_running()
+    public void A_block_with_the_band_to_itself_leaves_no_tail()
     {
-        // At 08:20 the first block has finished and the second has begun in the same band. The band
-        // draws one bar, and it has to speak for the block that is running, not for the first one
-        // in the lane -- which is what left a block's opening band unlit in v2.4.0.
-        Assert.True(TimetableLayout.IsCurrent(Band(BackToBack(), 8, 0).Lanes[0].Bars, isToday: true, 500));
+        // 07:30 is the first block's start and 09:30 the second's end. Alone in its band, an ending
+        // block fills it like any other piece.
+        foreach (var lane in new[] { BackToBack(7, 30), BackToBack(8, 30), BackToBack(9, 30) })
+        {
+            Assert.Null(lane.Tail);
+            Assert.False(Assert.Single(lane.Bars).FollowsTail);
+        }
     }
 
     [Fact]
-    public void A_band_whose_blocks_have_all_finished_is_not_current()
+    public void Only_the_piece_whose_block_is_running_is_current()
     {
-        Assert.False(TimetableLayout.IsCurrent(Band(BackToBack(), 8, 0).Lanes[0].Bars, isToday: true, 575));
+        // The two used to share one bar, which lit the finished block along with the running one.
+        var lane = BackToBack(8, 0);
+        bool Lit(TimetableBar bar, int now) => TimetableLayout.IsCurrent(bar.Entry, bar.IsToday, now);
+
+        Assert.True(Lit(lane.Tail!, 499));
+        Assert.False(Lit(lane.Bars[0], 499));
+        Assert.False(Lit(lane.Tail!, 500));
+        Assert.True(Lit(lane.Bars[0], 500));
+        Assert.False(Lit(lane.Bars[0], 575));
     }
 
     [Fact]
-    public void A_band_of_instants_has_no_bars_and_is_never_current()
+    public void Three_short_blocks_in_one_band_get_a_piece_each()
     {
-        var week = TimetableLayout.Build(new[] { Recurring(9, 0, Weekdays.Mon) }, At(5, 8, 0));
-        var band = Band(week, 9, 0).Lanes[0];
+        var lane = Lane(9, 0,
+            Block(9, 0, 550, Weekdays.Mon, "One"), Block(9, 10, 560, Weekdays.Mon, "Two"),
+            Block(9, 20, 570, Weekdays.Mon, "Three"));
 
-        Assert.Empty(band.Bars);
-        Assert.False(TimetableLayout.IsCurrent(band.Bars, isToday: true, 540));
+        Assert.Null(lane.Tail);
+        Assert.Equal(new[] { "One", "Two", "Three" }, lane.Bars.Select(b => b.Entry.Label));
+        Assert.All(lane.Bars, b => Assert.False(b.FollowsTail));
+    }
+
+    [Fact]
+    public void An_instant_keeps_its_own_share_beside_a_block()
+    {
+        // The block is over by the time the instant rings, so its bar must not run on past it. The
+        // shares line up with the labels, which is why the instant holds one without drawing in it.
+        var lane = Lane(9, 0, Block(9, 0, 550, Weekdays.Mon), Recurring(9, 20, Weekdays.Mon));
+
+        Assert.Equal(lane.Announced, lane.Bars.Select(b => b.Entry));
+        Assert.Equal(new[] { true, false }, lane.Bars.Select(b => b.Entry.IsBlock));
+    }
+
+    [Fact]
+    public void An_instant_after_an_ending_block_follows_its_tail()
+    {
+        var lane = Lane(9, 0, Block(8, 0, 550, Weekdays.Mon), Recurring(9, 20, Weekdays.Mon));
+
+        Assert.Equal("Lecture", lane.Tail!.Entry.Label);
+        Assert.False(Assert.Single(lane.Bars).Entry.IsBlock);
     }
 
     // ---- Widening to reveal the grid ------------------------------------------------------

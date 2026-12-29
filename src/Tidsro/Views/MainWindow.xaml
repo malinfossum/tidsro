@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+        xmlns:v="clr-namespace:Tidsro.Views"
         Title="Tidsro" Icon="pack://application:,,,/Assets/icons/tidsro.ico" Width="440" Height="600"
         MinWidth="380" MinHeight="480" ResizeMode="CanResize"
         Background="{StaticResource PageBg}" Foreground="{StaticResource Text}"
@@ -116,6 +117,55 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- One piece of a block's bar. A left stripe, not a fill: a filled bar would put the label on
+         brass and blow the text contrast the palette was chosen for. A stripe reads as one continuous
+         edge down the block's run and leaves the text on the surface it was designed against.
+         Transparent by default, so an instant holds its share and draws nothing in it.
+
+         The bar never animates when it becomes current, in keeping with the app's reduced-motion
+         posture, and the color is never the only signal: the entry's accessible name carries the
+         range, and the row's gutter carries the time. -->
+    <Style x:Key="TimetableBar" TargetType="Border">
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="BorderThickness" Value="3,0,0,0"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <!-- A gap above the bar where a block starts, so two blocks back to back stay two. -->
+      <Setter Property="Margin" Value="0,3,0,0"/>
+      <Style.Triggers>
+        <!-- One pixel up, over the row's hairline, or the line would cut the bar. -->
+        <DataTrigger Binding="{Binding ContinuesAbove}" Value="True">
+          <Setter Property="Margin" Value="0,-1,0,0"/>
+        </DataTrigger>
+        <!-- Below the tail: the 6 px it shows inside the row, then the same 3 px gap. -->
+        <DataTrigger Binding="{Binding FollowsTail}" Value="True">
+          <Setter Property="Margin" Value="0,9,0,0"/>
+        </DataTrigger>
+        <DataTrigger Value="Block">
+          <DataTrigger.Binding>
+            <MultiBinding Converter="{StaticResource LaneBarState}">
+              <Binding Path="Entry"/>
+              <Binding Path="IsToday"/>
+              <Binding Path="DataContext.Timetable.NowMinuteOfDay"
+                       RelativeSource="{RelativeSource AncestorType=Window}"/>
+            </MultiBinding>
+          </DataTrigger.Binding>
+          <!-- BorderControl, the warm graphite that already clears 3:1 against these surfaces - a
+               filled bar is a non-text element and has to. -->
+          <Setter Property="BorderBrush" Value="{StaticResource BorderControl}"/>
+        </DataTrigger>
+        <DataTrigger Value="Now">
+          <DataTrigger.Binding>
+            <MultiBinding Converter="{StaticResource LaneBarState}">
+              <Binding Path="Entry"/>
+              <Binding Path="IsToday"/>
+              <Binding Path="DataContext.Timetable.NowMinuteOfDay"
+                       RelativeSource="{RelativeSource AncestorType=Window}"/>
+            </MultiBinding>
+          </DataTrigger.Binding>
+          <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
     <!-- The lane strip inside one cell: one column per lane the day draws, left to right, so a
          block's bar keeps the same width down its whole run instead of widening wherever its
          neighbor happens to be absent. A UniformGrid skips a collapsed child and closes the gap,
@@ -143,65 +193,18 @@
       <Setter Property="ItemTemplate">
         <Setter.Value>
           <DataTemplate>
-            <!-- The Border is the block's bar, and the Grid holds the lane's column open when the band
-                 is empty. Neither has an automation peer, which is what lets a continuation band
+            <!-- The Grid holds the lane's column open when the band is empty, and the bars paint its
+                 left edge. None of it has an automation peer, which is what lets a continuation band
                  draw an unbroken bar while announcing nothing: Announced excludes a block's middle
-                 and end segments, so the ItemsControl inside has no items there and collapses out of
-                 the tree. A three-hour block is therefore one bar and one announcement, not three.
-
-                 The bar never animates when it becomes current, in keeping with the app's
-                 reduced-motion posture, and the color is never the only signal: the entry's
-                 accessible name carries the range, and the row's gutter carries the time. -->
+                 and end segments, so the labels' ItemsControl has no items there and collapses out
+                 of the tree. A three-hour block is therefore one bar and one announcement, not three. -->
             <Grid Margin="1,0" MinHeight="18">
-              <Border HorizontalAlignment="Left">
-              <Border.Style>
-                <Style TargetType="Border">
-                  <!-- A left stripe, not a fill. A filled bar would put the label on brass and blow
-                       the text contrast the palette was chosen for; a stripe reads as one continuous
-                       edge down the block's run and leaves the text on the surface it was designed
-                       against. Transparent by default so an instant draws no bar at all. -->
-                  <Setter Property="BorderThickness" Value="3,0,0,0"/>
-                  <Setter Property="BorderBrush" Value="Transparent"/>
-                  <!-- A gap above the bar where a block starts, so two blocks back to back stay two. -->
-                  <Setter Property="Margin" Value="0,3,0,0"/>
-                  <Style.Triggers>
-                    <!-- One pixel up, over the row's hairline, or the line would cut the bar. -->
-                    <DataTrigger Binding="{Binding ContinuesAbove}" Value="True">
-                      <Setter Property="Margin" Value="0,-1,0,0"/>
-                    </DataTrigger>
-                    <DataTrigger Value="Block">
-                      <DataTrigger.Binding>
-                        <MultiBinding Converter="{StaticResource LaneBarState}">
-                          <Binding Path="Bars"/>
-                          <Binding Path="IsToday"/>
-                          <Binding Path="DataContext.Timetable.NowMinuteOfDay"
-                                   RelativeSource="{RelativeSource AncestorType=Window}"/>
-                        </MultiBinding>
-                      </DataTrigger.Binding>
-                      <!-- BorderControl, the warm graphite that already clears 3:1 against these
-                           surfaces - a filled bar is a non-text element and has to. -->
-                      <Setter Property="BorderBrush" Value="{StaticResource BorderControl}"/>
-                    </DataTrigger>
-                    <DataTrigger Value="Now">
-                      <DataTrigger.Binding>
-                        <MultiBinding Converter="{StaticResource LaneBarState}">
-                          <Binding Path="Bars"/>
-                          <Binding Path="IsToday"/>
-                          <Binding Path="DataContext.Timetable.NowMinuteOfDay"
-                                   RelativeSource="{RelativeSource AncestorType=Window}"/>
-                        </MultiBinding>
-                      </DataTrigger.Binding>
-                      <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </Border.Style>
-              </Border>
-              <!-- The break between two blocks that change over inside this half hour: a notch in the
-                   page's own color, as tall as the gap a block start gets on a row of its own. -->
-              <Border Width="3" Height="4" HorizontalAlignment="Left" VerticalAlignment="Center"
-                      Background="{StaticResource PageBg}"
-                      Visibility="{Binding HandsOver, Converter={StaticResource BoolToVisible}}"/>
+              <!-- Equal shares, top to bottom, so each piece stands beside its own label. -->
+              <v:BarStack HorizontalAlignment="Left" BarStyle="{StaticResource TimetableBar}" Bars="{Binding Bars}"/>
+              <!-- A block that ends in a half hour something else starts in: a stub over the gap the
+                   first piece leaves. Short, because its label is further up. -->
+              <Border DataContext="{Binding Tail}" Style="{StaticResource TimetableBar}"
+                      VerticalAlignment="Top" Height="7"/>
               <!-- Beside the 3 px bar, not inside it, so the gap above never moves the text. -->
               <ItemsControl Margin="3,0,0,0" Style="{StaticResource TimetableCell}" ItemsSource="{Binding Announced}"/>
             </Grid>
