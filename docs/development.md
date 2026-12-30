@@ -54,6 +54,8 @@ $rig = ./tools/rigs/Seed-Fixture.ps1 -Root $root -Tab 0 | Select-Object -Last 1
 **Traps:**
 
 - `data.json` still holds a deleted alarm while the **Undo** bar is up. The deletion is written when the bar goes away.
+- The card's buttons are hidden until you hover over the card or give it keyboard focus. A screenshot of a card at rest shows none.
+- A finished countdown stays in the list, and in the strip as "Running 00:00", until its card is closed.
 - The buttons on an alarm row are named by time ("Skip the next alarm at 13:00"), not by label.
 - **Edit** opens a modal dialog, so a script that presses it through UI Automation waits until the dialog closes. Press it from a separate process.
 - Only stop the process id the rig returned. Stopping every `Tidsro` process takes the installed one with it.
